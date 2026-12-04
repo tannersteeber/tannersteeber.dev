@@ -3,17 +3,10 @@
  * call per car. To add a custom model later, register a builder with registerCarType(). */
 import * as THREE from '../../vendor/three.module.js';
 import { color, MeshBuilder } from './MeshBuilder.js';
+import { CAR_TYPES } from '../simulation/VehicleDimensions.js';
+export { CAR_TYPES } from '../simulation/VehicleDimensions.js';
 
 const GLASS = 0x141b26, TIRE = 0x101114, TRIM = 0x1d1f24;
-
-/** Dimensions (metres) used for rendering and for collision boxes. */
-export const CAR_TYPES = {
-  player: { L: 4.4, W: 1.88 },
-  sedan: { L: 4.6, W: 1.84 },
-  suv: { L: 4.8, W: 1.96 },
-  van: { L: 5.4, W: 2.05 },
-  truck: { L: 8.6, W: 2.5 },
-};
 
 const builders = {
   player(b, c, d) {

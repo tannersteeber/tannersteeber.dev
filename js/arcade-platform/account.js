@@ -1,5 +1,6 @@
 import { captcha } from './captcha.js?v=2';
-import { callbackUrl, checked, client, invoke, player, rpc } from './client.js';
+import { callbackUrl, checked, client, invoke, player, rpc } from './client.js?v=driving-checkpoints-1';
+import { formatStatistic, statisticLabel, statisticDefinition } from './statistics.js?v=arcade-game-pages-1';
 const host = document.getElementById('arcade-account'),
   library = document.getElementById('arcade-library');
 let user,
@@ -8,7 +9,9 @@ let user,
   view = 'Library',
   generation = 0,
   recovery = new URLSearchParams(location.search).get('recovery') === '1';
-const names = { cruise: 'Cruise', cutup: 'Cutup', ripagolf: 'RipaGolf', arcade: 'Arcade' };
+const games = window.Arcade.getGames();
+const names = { arcade: 'Arcade', ...Object.fromEntries(games.map(({ id, title }) => [id, title])) };
+const arcadeTitle = document.title;
 function el(tag, text, attrs = {}) {
   const n = document.createElement(tag);
   if (text !== null) n.textContent = text;
@@ -397,47 +400,69 @@ function render() {
   host.append(top);
   const nav = el('nav', null, { class: 'ap-nav', 'aria-label': 'Arcade account' });
   host.append(nav);
-  for (
-    const label of [
-      'Library',
-      'Profile',
-      'Statistics',
-      'Leaderboards',
-      'Wallet',
-      'Achievements',
-      'Settings',
-    ]
-  ) {
-    button(
-      label,
-      () => {
-        view = label;
-        render();
-      },
-      nav,
-      { 'aria-pressed': label === view },
-    );
+  const inProgress = Object.hasOwn(progressViews, view);
+  for (const [destination, label] of [
+    ['Library', 'Games'], ['Profile', 'My Progress'], ['Leaderboards', 'Leaderboards'],
+    ['Wallet', 'Wallet'], ['Settings', 'Settings'],
+  ]) {
+    viewButton(nav, destination, label, view === destination || (destination === 'Profile' && inProgress));
   }
   status('');
   if (view === 'Library') {
-    library.hidden = false;
+    const params = new URLSearchParams(location.search);
+    const requestedGame = params.get('game');
+    if (requestedGame === null) {
+      library.hidden = false;
+      return;
+    }
+    const game = games.find(({ id }) => id === requestedGame);
+    document.title = game ? game.title + ' — Arcade' : 'Game unavailable — Arcade';
+    if (game) gameDetails(game, params.get('section'));
+    else card('Game unavailable').append(el('p', 'Choose a game from the Arcade library.'));
     return;
   }
-  const panel = card(view);
+  const panel = card(inProgress ? 'My Progress' : view);
+  if (inProgress) {
+    const sections = el('div', null, { class: 'ap-section-nav', role: 'group', 'aria-label': 'Progress views' });
+    for (const [destination, label] of Object.entries(progressViews)) {
+      viewButton(sections, destination, label, destination === view, 'progress');
+    }
+    panel.append(sections);
+  }
+  loadPanel(panel, loadView);
+}
+async function loadPanel(panel, load) {
   panel.setAttribute('aria-busy', 'true');
   const loading = el('p', 'Loading…', { class: 'ap-loading', role: 'status' });
   panel.append(loading);
-  loadView(panel).catch((e) => {
-    if (panel.isConnected) status(e.message, true);
-  }).finally(() => {
+  try {
+    await load(panel);
+  } catch (error) {
+    if (panel.isConnected) panel.append(el('p', error.message, { class: 'ap-note', role: 'status' }));
+  } finally {
     loading.remove();
     panel.removeAttribute('aria-busy');
-  });
+  }
+}
+const progressViews = { Profile: 'Overview', Statistics: 'Stats', Achievements: 'Achievements' };
+function viewButton(group, destination, label, selected, area = 'account') {
+  const id = area + '-' + destination;
+  button(label, () => {
+    const url = new URL(location.href);
+    if (url.searchParams.has('game')) {
+      url.searchParams.delete('game');
+      url.searchParams.delete('section');
+      history.replaceState(history.state, '', url);
+      document.title = arcadeTitle;
+    }
+    view = destination;
+    render();
+    document.getElementById(id)?.focus({ preventScroll: true });
+  }, group, { id, 'aria-pressed': selected });
 }
 async function loadView(panel) {
   if (view === 'Profile') {
-    const [w, stats, ach] = await Promise.all([
-      checked(client.from('arcade_wallets').select('*').single()),
+    const [stats, ach] = await Promise.all([
       checked(client.from('arcade_stats').select('*').eq('period_id', 'all')),
       checked(client.from('arcade_achievements').select('*')),
     ]);
@@ -450,9 +475,6 @@ async function loadView(panel) {
       ),
     );
     metrics(panel, [
-      ['Arcade Points', w.arcade_points],
-      ['Lifetime earned', w.lifetime_earned],
-      ['Casino chips', w.casino_chips],
       [
         'Game sessions',
         stats.find((s) => s.game_id === 'arcade' && s.stat === 'runs_started')?.value || 0,
@@ -472,54 +494,7 @@ async function loadView(panel) {
     );
   }
   if (view === 'Statistics') await statistics(panel);
-  if (view === 'Achievements') {
-    const [defs, unlocked, stats] = await Promise.all([
-      checked(client.from('arcade_achievement_definitions').select('*')),
-      checked(client.from('arcade_achievements').select('*')),
-      checked(client.from('arcade_stats').select('*').eq('period_id', 'all').eq('verified', true)),
-    ]);
-    panel.append(
-      el('p', 'Achievements track server-verified play. Practice records do not count.', {
-        class: 'ap-note',
-      }),
-    );
-    if (!defs.length) {
-      panel.append(
-        el('p', 'No achievements available yet. Check back as the Arcade grows.', {
-          class: 'ap-empty',
-        }),
-      );
-    }
-    const grid = el('div', null, { class: 'ap-achievements' });
-    panel.append(grid);
-    for (const d of defs) {
-      const a = unlocked.find((a) => a.achievement_id === d.id),
-        value = Math.min(
-          d.threshold,
-          Number(stats.find((s) => s.game_id === d.game_id && s.stat === d.stat)?.value || 0),
-        ),
-        item = el('article', null, { class: 'ap-achievement' });
-      item.append(
-        el('h3', d.name),
-        el('p', d.description, { class: 'ap-note' }),
-        el(
-          'p',
-          a
-            ? 'Unlocked · ' + new Date(a.unlocked_at).toLocaleDateString()
-            : format(value) + ' / ' + format(d.threshold),
-          { class: 'ap-achievement-state' },
-        ),
-      );
-      item.append(
-        el('progress', null, {
-          max: d.threshold,
-          value: a ? d.threshold : value,
-          'aria-label': d.name + ' progress',
-        }),
-      );
-      grid.append(item);
-    }
-  }
+  if (view === 'Achievements') await achievements(panel);
   if (view === 'Settings') {
     const grid = el('div', null, { class: 'ap-settings-grid' }),
       identity = el('section', null, { class: 'ap-settings-section' }),
@@ -580,64 +555,139 @@ async function loadView(panel) {
   if (view === 'Wallet') await wallet(panel);
   if (view === 'Leaderboards') await leaderboard(panel);
 }
-function exchangeKey(points) {
-  const k = 'tsd.arcade.exchange.' + user.id;
-  let pending;
-  try {
-    pending = JSON.parse(localStorage.getItem(k));
-  } catch {}
-  if (pending && pending.points !== points) {
-    throw new Error('An exchange is pending. Retry the same amount before starting another.');
-  }
-  if (!pending) {
-    pending = { points, key: crypto.randomUUID() };
-    localStorage.setItem(k, JSON.stringify(pending));
-  }
-  return pending.key;
+function gameLink(game, section) {
+  return 'arcade.html?' + new URLSearchParams({ game: game.id, section });
 }
-async function statistics(panel) {
+function progressGroup(parent, game, section) {
+  const group = el('section', null, { class: 'ap-game-progress' });
+  const heading = el('h3', null);
+  heading.append(el('a', game.title, { href: gameLink(game, section) }));
+  group.append(heading);
+  parent.append(group);
+  return group;
+}
+function gameDetails(game, initial) {
+  const panel = card(game.title);
+  panel.classList.add('ap-game-detail');
+  const heading = panel.querySelector('h2');
+  if (game.icon) {
+    const icon = el('span', null, { class: 'arcade-game-icon', 'aria-hidden': 'true' });
+    icon.style.maskImage = icon.style.webkitMaskImage = 'url("' + game.icon + '")';
+    heading.prepend(icon);
+  }
+  const header = el('div', null, { class: 'ap-game-header' });
+  header.append(heading);
+  header.append(el('a', 'Play', {
+    class: 'btn btn-primary', href: game.href, 'aria-label': 'Play ' + game.title,
+  }));
+  panel.append(header);
+  const sections = el('div', null, {
+    class: 'ap-section-nav', role: 'group', 'aria-label': game.title + ' views',
+  });
+  const content = el('div', null);
+  const views = {
+    overview: (body) => {
+      body.append(el('p', game.description, { class: 'ap-game-description' }));
+      if (game.releaseDate) body.append(window.Arcade.dateLabel(game.releaseDate, 'Released '));
+      if (game.info?.about?.length) {
+        body.append(el('h3', 'About ' + game.title),
+          ...game.info.about.map((paragraph) => el('p', paragraph)));
+      }
+      if (game.info?.controls) {
+        body.append(el('h3', 'Controls'), el('p', game.info.controls));
+      }
+    },
+    stats: (body) => statistics(body, game),
+    achievements: (body) => achievements(body, game),
+    updates: (body) => {
+      if (!game.info?.updates?.length) {
+        body.append(el('p', 'No updates published yet.', { class: 'ap-empty' }));
+        return;
+      }
+      const history = el('div', null, { class: 'ap-game-updates' });
+      for (const update of game.info.updates) {
+        const entry = el('section', null);
+        entry.append(el('h3', update.title));
+        if (update.date) entry.append(window.Arcade.dateLabel(update.date));
+        const list = el('ul', null);
+        for (const item of update.items) list.append(el('li', item));
+        entry.append(list);
+        history.append(entry);
+      }
+      body.append(history);
+    },
+  };
+  const buttons = new Map();
+  function select(section) {
+    for (const [id, control] of buttons) control.setAttribute('aria-pressed', String(id === section));
+    const body = el('div', null, { class: 'ap-game-content' });
+    content.replaceChildren(body);
+    return loadPanel(body, views[section]);
+  }
+  for (const [id, label] of Object.entries({
+    overview: 'Overview', stats: 'Stats', achievements: 'Achievements', updates: 'Updates',
+  })) {
+    buttons.set(id, button(label, () => select(id), sections));
+  }
+  panel.append(sections, content);
+  select(Object.hasOwn(views, initial) ? initial : 'overview');
+}
+async function statistics(panel, game) {
+  let definitions = client.from('arcade_stat_definitions').select('*');
+  if (game) definitions = definitions.eq('game_id', game.id);
   const [defs, periods] = await Promise.all([
-    checked(client.from('arcade_stat_definitions').select('*')),
+    checked(definitions),
     checked(
       client.from('arcade_periods').select('*').order('starts_at', { ascending: false }).limit(100),
     ),
   ]);
-  panel.append(
-    el('p', 'Practice records never award currency, achievements, or leaderboard places.', {
-      class: 'ap-note',
-    }),
-  );
   const filters = el('div', null, { class: 'ap-filters' }),
     period = el('select', null, { 'aria-label': 'Statistics period' });
-  for (const p of periods) {
-    period.append(el('option', p.id === 'all' ? 'All time' : p.id, { value: p.id }));
+  period.append(el('option', 'All time', { value: 'all' }));
+  for (const { id } of periods) {
+    if (id !== 'all') period.append(el('option', id, { value: id }));
   }
-  period.value = 'all';
-  filterLabel(filters, 'Period', period);
-  panel.append(filters);
-  const out = el('div', null);
+  if (period.options.length > 1) {
+    filterLabel(filters, 'Period', period);
+    panel.append(filters);
+  }
+  const out = el('div', null, { class: 'ap-progress-games' });
   panel.append(out);
   let request = 0;
-  const load = async () => {
-    const seq = ++request,
-      stats = await checked(
-        client.from('arcade_stats').select('*').eq('period_id', period.value).limit(500),
-      );
-    if (seq !== request) return;
-    out.replaceChildren();
-    table(
-      out,
-      ['Game', 'Statistic', 'Value', 'Validation'],
-      stats.map((s) => [
-        names[s.game_id] || s.game_id,
-        defs.find((d) => d.game_id === s.game_id && d.stat === s.stat)?.label || s.stat,
-        format(s.value),
-        s.verified ? 'Server verified' : 'Practice · unverified',
-      ]),
-    );
-  };
-  period.onchange = () => load().catch((e) => status(e.message, true));
+  async function load() {
+    const seq = ++request;
+    let query = client.from('arcade_stats').select('*').eq('period_id', period.value);
+    if (game) query = query.eq('game_id', game.id);
+    out.setAttribute('aria-busy', 'true');
+    try {
+      const stats = await checked(query);
+      if (seq !== request || !out.isConnected) return;
+      out.replaceChildren();
+      for (const entry of game ? [game] : games) {
+        const group = game ? out : progressGroup(out, entry, 'stats');
+        const rows = stats.filter((row) => row.game_id === entry.id);
+        renderStatistics(group, rows, defs);
+      }
+      if (!game) {
+        const totals = stats.filter((row) => row.game_id === 'arcade');
+        if (totals.length) {
+          const group = el('section', null, { class: 'ap-game-progress' });
+          group.append(el('h3', 'Arcade totals'));
+          renderStatistics(group, totals, defs);
+          out.append(group);
+        }
+      }
+    } catch (error) {
+      if (seq === request && out.isConnected) {
+        out.replaceChildren(el('p', error.message, { class: 'ap-note', role: 'status' }));
+      }
+    } finally {
+      if (seq === request) out.removeAttribute('aria-busy');
+    }
+  }
+  period.onchange = load;
   await load();
+  if (game) return;
   const casino = await checked(
     client.from('arcade_casino_stats').select('*').eq('period_id', 'all').limit(25),
   );
@@ -652,53 +702,94 @@ async function statistics(panel) {
     );
   }
 }
+function renderStatistics(group, rows, defs) {
+  const recordList = (parent, records) => {
+    const grid = el('dl', null, { class: 'ap-stat-grid' });
+    for (const row of records) {
+      const definition = statisticDefinition(defs, row.game_id, row.stat);
+      const cell = el('div', null);
+      cell.append(el('dt', statisticLabel(definition)), el('dd', formatStatistic(definition, row.value)));
+      grid.append(cell);
+    }
+    parent.append(grid);
+  };
+  const verified = rows.filter((row) => row.verified);
+  const practice = rows.filter((row) => !row.verified);
+  group.append(el('p', verified.length ? 'Verified stats' : 'No verified stats yet.', { class: 'ap-note' }));
+  if (verified.length) recordList(group, verified);
+  if (practice.length) {
+    const detail = el('details', null, { class: 'ap-practice' });
+    detail.append(el('summary', 'Practice stats'));
+    recordList(detail, practice);
+    group.append(detail);
+  }
+}
+async function achievements(panel, game) {
+  let definitions = client.from('arcade_achievement_definitions').select('*');
+  let lifetime = client.from('arcade_stats').select('*').eq('period_id', 'all').eq('verified', true);
+  if (game) {
+    definitions = definitions.eq('game_id', game.id);
+    lifetime = lifetime.eq('game_id', game.id);
+  }
+  const [defs, unlocked, stats] = await Promise.all([
+    checked(definitions.order('threshold').order('id')),
+    checked(client.from('arcade_achievements').select('*')),
+    checked(lifetime),
+  ]);
+  const earned = new Map(unlocked.map(({ achievement_id, unlocked_at }) => [achievement_id, unlocked_at]));
+  panel.append(el('p', 'Earn achievements through verified play.', { class: 'ap-note' }));
+  const groups = el('div', null, { class: 'ap-progress-games' });
+  panel.append(groups);
+  for (const entry of game ? [game] : games) {
+    const group = game ? groups : progressGroup(groups, entry, 'achievements');
+    const goals = defs.filter(({ game_id }) => game_id === entry.id);
+    if (!goals.length) {
+      group.append(el('p', 'No achievements available yet.', { class: 'ap-empty' }));
+      continue;
+    }
+    const count = goals.filter(({ id }) => earned.has(id)).length;
+    group.append(el('p', `${count} of ${goals.length} unlocked`, { class: 'ap-achievement-count' }));
+    const grid = el('ul', null, { class: 'ap-achievements' });
+    group.append(grid);
+    for (const goal of goals) {
+      const date = earned.get(goal.id);
+      const value = date ? goal.threshold : Math.min(
+        goal.threshold, Number(stats.find((s) => s.game_id === goal.game_id && s.stat === goal.stat)?.value || 0),
+      );
+      const stat = { game_id: goal.game_id, stat: goal.stat };
+      const item = el('li', null, { class: 'ap-achievement', 'data-unlocked': Boolean(date) });
+      item.append(
+        el('strong', goal.name),
+        el('p', goal.description, { class: 'ap-note' }),
+        el('p', date
+          ? 'Unlocked · ' + new Date(date).toLocaleDateString()
+          : formatStatistic(stat, value) + ' / ' + formatStatistic(stat, goal.threshold),
+        { class: 'ap-achievement-state' }),
+        el('progress', null, { max: goal.threshold, value, 'aria-label': goal.name + ' progress' }),
+      );
+      grid.append(item);
+    }
+  }
+}
 async function wallet(panel) {
+  const accountId = user.id;
   const [w, info, ledger] = await Promise.all([
     checked(client.from('arcade_wallets').select('*').single()),
     rpc('arcade_exchange_info'),
     checked(client.from('arcade_ledger').select('*').order('id', { ascending: false }).limit(25)),
   ]);
-  metrics(panel, [['Arcade Points', w.arcade_points], ['Casino chips', w.casino_chips], [
+  metrics(panel, [['Arcade Points', w.arcade_points], ['Casino chip value', w.casino_chips, '$'], [
     'Lifetime earned',
     w.lifetime_earned,
   ], ['Points spent', w.lifetime_spent]]);
   panel.append(
-    el('p', 'Virtual currencies only. No purchases, cash value, redemption, or transfers.', {
+    el('p', info.gameplay_rewards_enabled
+      ? 'Eligible play earns Arcade Points. Exchange them for casino chips and save them here until the casino opens.'
+      : 'Eligible play will earn Arcade Points when wallet rewards open.', {
       class: 'ap-note',
     }),
   );
-  if (!info.exchange_enabled) {
-    panel.append(el('p', 'Exchange will open after the conversion rate is approved.'));
-  } else {
-    const f = form(panel, async () => {
-      const points = Number(input.value);
-      if (!Number.isSafeInteger(points) || points <= 0 || points % info.points_per_unit) {
-        throw new Error('Choose a valid multiple of ' + info.points_per_unit);
-      }
-      await rpc('arcade_exchange', { p_key: exchangeKey(points), p_points: points });
-      localStorage.removeItem('tsd.arcade.exchange.' + user.id);
-      render();
-    });
-    const input = field(
-      f,
-      `Arcade Points (${info.points_per_unit} points → ${info.chips_per_unit} chips)`,
-      'points',
-      'number',
-    );
-    input.min = info.points_per_unit;
-    input.step = info.points_per_unit;
-    input.max = Math.min(w.arcade_points, info.max_exchange_points);
-    const preview = el('p', 'Choose an amount to preview.');
-    f.append(preview);
-    input.addEventListener(
-      'input',
-      () =>
-        preview.textContent = `Receive ${
-          format(Math.floor(Number(input.value) / info.points_per_unit) * info.chips_per_unit)
-        } casino chips`,
-    );
-    submit(f, 'Confirm Exchange');
-  }
+  exchangeForm(panel, w, info, accountId);
   panel.append(el('h3', 'Recent transactions'));
   table(
     panel,
@@ -706,12 +797,137 @@ async function wallet(panel) {
     ledger.map(
       (l) => [
         new Date(l.created_at).toLocaleString(),
-        l.currency.replaceAll('_', ' '),
+        l.currency === 'casino_chips' ? 'Casino chip value' : l.currency.replaceAll('_', ' '),
         format(l.delta),
         format(l.balance_after),
       ],
     ),
   );
+}
+const chipDenominations = [
+  [1000, 'gold'], [500, 'purple'], [100, 'black'], [25, 'green'], [10, 'blue'], [5, 'red'], [1, 'white'],
+];
+function chipBreakdown(panel, value, choose) {
+  const chips = el('ul', null, { class: 'ap-chip-grid', 'aria-label': 'Chip denominations' });
+  for (const [denomination, color] of chipDenominations) {
+    const count = Math.floor(value / denomination);
+    value %= denomination;
+    const chip = el('li', null, { 'data-denomination': denomination });
+    const label = '$' + format(denomination);
+    const face = el(choose ? 'button' : 'strong', label, { class: 'ap-chip', 'data-color': color });
+    if (choose) {
+      face.type = 'button';
+      face.setAttribute('aria-label', 'Exchange for ' + label + ' chip');
+      face.setAttribute('aria-pressed', 'false');
+      face.addEventListener('click', () => {
+        if (choose(denomination) === false) return;
+        for (const coin of chips.querySelectorAll('button')) {
+          coin.setAttribute('aria-pressed', String(coin === face));
+        }
+      });
+    }
+    chip.append(face, el('span', '×' + format(count), { class: 'ap-chip-count' }));
+    chips.prepend(chip);
+  }
+  panel.append(chips);
+}
+function exchangeForm(panel, wallet, info, accountId) {
+  panel.append(el('h3', 'Exchange Arcade Points'));
+  const storageKey = 'tsd.arcade.exchange.' + accountId;
+  let pending;
+  try {
+    pending = JSON.parse(localStorage.getItem(storageKey));
+  } catch {}
+  const available = Math.min(wallet.arcade_points, info.max_exchange_points);
+  const unit = info.points_per_unit;
+  const chipUnit = info.chips_per_unit;
+  const enabled = Boolean(info.exchange_enabled && unit && chipUnit);
+  const chooseChip = !pending && enabled;
+  if (chooseChip) {
+    panel.append(el('p', 'Choose a chip denomination. The wallet groups your total by the largest denominations.', {
+      class: 'ap-note',
+    }));
+  }
+  const order = el('div', null, { class: 'ap-chip-order' });
+  chipBreakdown(panel, Number(wallet.casino_chips), chooseChip ? choose : null);
+  panel.append(order);
+
+  async function exchange(request, form) {
+    try {
+      await rpc('arcade_exchange', { p_key: request.key, p_points: request.points });
+    } catch (error) {
+      // The database checks for an accepted receipt before rejecting a new request.
+      const rejected = error.code === 'P0001' && [
+        'Insufficient balance', 'Invalid exchange amount', 'Exchange is awaiting an approved rate',
+      ].includes(error.message);
+      if (rejected) localStorage.removeItem(storageKey);
+      if (form.isConnected) {
+        render();
+        status(rejected ? error.message : 'The exchange could not be confirmed. Retry to check the same exchange.', true);
+      }
+      return;
+    }
+    localStorage.removeItem(storageKey);
+    if (form.isConnected) {
+      render();
+      status('Exchange complete. Casino chips are saved in your wallet.');
+    }
+  }
+  if (pending) {
+    const retry = form(order, (f) => exchange(pending, f));
+    retry.append(el('p', `Check the pending exchange of ${format(pending.points)} Arcade Points.`, { class: 'ap-note' }));
+    submit(retry, 'Retry Exchange');
+  } else if (!enabled) {
+    order.append(el('p', 'Point exchange is currently closed.', { class: 'ap-empty' }));
+  } else if (available < unit) {
+    order.append(el('p', `You need at least ${format(unit)} Arcade Points to exchange.`, { class: 'ap-note' }));
+  }
+
+  function choose(denomination) {
+    if (pending) return false;
+    order.replaceChildren();
+    // A quantity must purchase a whole number of the configured exchange units.
+    let divisor = denomination, remainder = chipUnit;
+    while (remainder) [divisor, remainder] = [remainder, divisor % remainder];
+    const minimum = chipUnit / divisor;
+    const cost = minimum * denomination / chipUnit * unit;
+    const maximum = Math.floor(available / cost) * minimum;
+    const label = '$' + format(denomination);
+    if (maximum < minimum) {
+      order.append(el('p', `You need ${format(cost)} Arcade Points for ${format(minimum)} × ${label}.`, {
+        class: 'ap-note', role: 'status',
+      }));
+      return;
+    }
+
+    const checkout = form(order, async (f) => {
+      const count = Number(quantity.value);
+      const points = count / minimum * cost;
+      if (!quantity.checkValidity() || !Number.isSafeInteger(points) || points <= 0) {
+        throw new Error('Choose a chip quantity within your available balance.');
+      }
+      const request = { key: crypto.randomUUID(), points };
+      localStorage.setItem(storageKey, JSON.stringify(request));
+      pending = request;
+      await exchange(request, f);
+    });
+    const quantity = field(checkout, 'Number of ' + label + ' chips', 'quantity', 'number', String(minimum));
+    quantity.min = minimum;
+    quantity.step = minimum;
+    quantity.max = maximum;
+    quantity.inputMode = 'numeric';
+    const quote = el('p', null, { class: 'ap-note', role: 'status' });
+    checkout.append(quote);
+    function preview() {
+      const count = Number(quantity.value);
+      quote.textContent = quantity.validity.valid
+        ? `${format(count)} × ${label} costs ${format(count / minimum * cost)} Arcade Points.`
+        : `Choose up to ${format(maximum)} chips within your available balance.`;
+    }
+    quantity.addEventListener('input', preview);
+    preview();
+    submit(checkout, 'Confirm Exchange');
+  }
 }
 const format = (n) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(n);
 function filterLabel(parent, text, select) {
@@ -721,9 +937,9 @@ function filterLabel(parent, text, select) {
 }
 function metrics(parent, pairs) {
   const grid = el('div', null, { class: 'ap-metrics' });
-  for (const [label, value] of pairs) {
+  for (const [label, value, prefix = ''] of pairs) {
     const d = el('div', null, { class: 'ap-metric' });
-    d.append(el('strong', format(value)), el('span', label));
+    d.append(el('strong', prefix + format(value)), el('span', label));
     grid.append(d);
   }
   parent.append(grid);
@@ -761,124 +977,155 @@ function table(parent, heads, rows) {
   }
 }
 async function leaderboard(panel) {
-  const [defs, periods] = await Promise.all([
+  const [defs, periods, games] = await Promise.all([
     checked(client.from('arcade_stat_definitions').select('*')),
     checked(
       client.from('arcade_periods').select('*').order('starts_at', { ascending: false }).limit(100),
     ),
+    checked(client.from('arcade_games').select('id,name').eq('enabled', true).eq('competitive_enabled', true)),
   ]);
-  const filters = el('div', null, { class: 'ap-filters' }),
-    game = el('select', null, { 'aria-label': 'Leaderboard game' }),
-    stat = el('select', null, { 'aria-label': 'Leaderboard statistic' }),
-    period = el('select', null, { 'aria-label': 'Ranking period' });
-  for (const id of ['arcade', 'cruise', 'cutup', 'ripagolf', 'casino']) {
-    game.append(el('option', names[id] || 'Casino', { value: id }));
+  const available = games.filter((game) => defs.some((def) => def.game_id === game.id && def.ranked));
+  if (!available.length) {
+    panel.append(el('p', 'Competitive rankings are awaiting validation and rule approval. Practice records remain private.'));
+    return;
   }
-  for (const p of periods) {
-    period.append(
-      el('option', p.id === 'all' ? 'All time' : p.id + (p.frozen_at ? ' · Final' : ''), {
-        value: p.id,
-      }),
-    );
+  const gameTabs = el('div', null, { class: 'ap-section-nav', role: 'group', 'aria-label': 'Leaderboard games' });
+  const filters = el('div', null, { class: 'ap-filters ap-board-filters' });
+  const stat = el('select', null, { 'aria-label': 'Leaderboard statistic' });
+  const statLabel = el('label', 'Statistic');
+  const period = el('select', null, { 'aria-label': 'Ranking period' });
+  const periodLabel = el('label', 'Period');
+  statLabel.append(stat);
+  periodLabel.append(period);
+  filters.append(statLabel, periodLabel);
+  const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+  for (const entry of periods) {
+    const start = new Date(entry.starts_at);
+    const label = entry.id === 'all' ? 'All time'
+      : entry.kind === 'week' ? 'Week of ' + date.format(start)
+      : entry.kind === 'month' ? start.toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+      : entry.id;
+    period.append(el('option', label, { value: entry.id }));
   }
-  period.value = 'all';
-  filterLabel(filters, 'Game', game);
-  filterLabel(filters, 'Statistic', stat);
-  filterLabel(filters, 'Period', period);
-  panel.append(filters);
-  const out = el('div', null);
+  if (period.querySelector('option[value="all"]')) period.value = 'all';
+  periodLabel.hidden = periods.length <= 1;
+  const title = el('h3', null, { class: 'ap-board-title' });
+  const out = el('div', null, { class: 'ap-board-results' });
+  panel.append(gameTabs, filters, title);
+  if (!profile.leaderboard_opt_in) {
+    const optIn = el('div', null, { class: 'ap-actions ap-ranking-opt-in' });
+    optIn.append(el('p', 'Join to show your username and verified scores.', { class: 'ap-note' }));
+    button('Ranking Settings', () => {
+      view = 'Settings';
+      render();
+      document.getElementById('account-Settings')?.focus({ preventScroll: true });
+    }, optIn);
+    panel.append(optIn);
+  }
   panel.append(out);
-  let page = 0, request = 0;
-  function options() {
-    stat.replaceChildren();
-    for (const d of defs.filter((d) => d.game_id === game.value)) {
-      stat.append(el('option', d.label, { value: d.stat }));
+  const gameButtons = new Map();
+  const densities = ['score_low', 'score_medium', 'score_high', 'score_extreme'];
+  let game = '', page = 0, request = 0;
+  const gameOrder = ['cruise', 'cutup', 'ripagolf'];
+  function selectGame(id) {
+    game = id;
+    for (const [entry, control] of gameButtons) control.setAttribute('aria-pressed', String(entry === id));
+    const choices = defs.filter((def) => def.game_id === id && def.ranked);
+    const usesDifficulty = id === 'cutup' && choices.some((def) => densities.includes(def.stat));
+    statLabel.firstChild.textContent = usesDifficulty ? 'Traffic difficulty' : 'Statistic';
+    stat.setAttribute('aria-label', usesDifficulty ? 'Traffic difficulty' : 'Leaderboard statistic');
+    if (usesDifficulty) choices.sort((a, b) => densities.indexOf(a.stat) - densities.indexOf(b.stat));
+    stat.replaceChildren(...choices.map((def) => el('option', statisticLabel(def), { value: def.stat })));
+    if (usesDifficulty && choices.some((def) => def.stat === 'score_medium')) stat.value = 'score_medium';
+    statLabel.hidden = choices.length <= 1;
+    filters.hidden = statLabel.hidden && periodLabel.hidden;
+    return resetPage();
+  }
+  for (const entry of [...available].sort((a, b) => gameOrder.indexOf(a.id) - gameOrder.indexOf(b.id))) {
+    const control = button(entry.name, () => selectGame(entry.id), gameTabs, { 'aria-pressed': false });
+    gameButtons.set(entry.id, control);
+  }
+  function resetPage() {
+    page = 0;
+    return load();
+  }
+  function rankingRules(definition) {
+    const rules = el('details', null, { class: 'ap-ranking-rules' });
+    const text = [
+      'Only opted-in players with verified results appear. Equal results share a rank.',
+      'Weekly ranks begin on Monday at 00:00 UTC.',
+    ];
+    if (definition.game_id === 'cutup' && densities.includes(definition.stat)) {
+      text.unshift('Finish a run at one traffic difficulty to rank. Runs that switch difficulty still count in your personal stats.');
     }
+    rules.append(el('summary', 'Ranking rules'), ...text.map((line) => el('p', line, { class: 'ap-note' })));
+    return rules;
   }
   async function load() {
     const seq = ++request;
+    const definition = statisticDefinition(defs, game, stat.value);
+    const isCutupScore = game === 'cutup' && (densities.includes(definition.stat) || definition.stat === 'score');
+    title.textContent = isCutupScore ? 'Best completed-run score' : statisticLabel(definition);
+    out.replaceChildren(el('p', 'Loading rankings…', { class: 'ap-loading', role: 'status' }));
+    let data;
+    try {
+      data = await rpc('arcade_leaderboard', {
+        p_game: game, p_stat: stat.value, p_period: period.value, p_page: page,
+      });
+    } catch (error) {
+      if (seq !== request || !out.isConnected) return;
+      out.replaceChildren(el('p', error.message, { class: 'ap-empty', role: 'status' }));
+      button('Try Again', load, out);
+      return;
+    }
+    if (seq !== request || !out.isConnected) return;
     out.replaceChildren();
-    if (game.value === 'casino') {
-      out.append(el('p', 'Casino rankings will become available when casino games are added.'));
-      return;
-    }
-    const data = await rpc('arcade_leaderboard', {
-      p_game: game.value,
-      p_stat: stat.value,
-      p_period: period.value,
-      p_page: page,
-    });
-    if (seq !== request) return;
     if (!data.enabled) {
-      out.append(
-        el(
-          'p',
-          'Competitive rankings are awaiting validation and rule approval. Practice records remain private.',
-        ),
-      );
+      out.append(el('p', 'This leaderboard is currently closed.', { class: 'ap-empty' }));
       return;
     }
-    out.append(
-      el('p', `${data.total} ranked players · Your position: ${data.own?.rank ?? 'Not ranked'}`),
-    );
-    table(
-      out,
-      ['Rank', 'Player', 'Value'],
-      data.rows.map((r) => {
-        const b = el('button', r.username, { type: 'button' });
-        b.onclick = async () => {
+    if (data.total === 0) {
+      out.append(el('p', 'No qualifying scores for this period yet.', { class: 'ap-empty' }));
+    } else {
+      const overview = el('div', null, { class: 'ap-ranking-overview', role: 'status' });
+      overview.append(el('strong', data.own ? `Your rank: #${data.own.rank}` : 'Unranked'),
+        el('span', `${format(data.total)} ${data.total === 1 ? 'player' : 'players'}`));
+      out.append(overview);
+      table(out, ['Rank', 'Player', isCutupScore ? 'Score' : 'Result'], data.rows.map((row) => {
+        const control = el('button', row.username, { type: 'button' });
+        control.onclick = async () => {
           try {
-            const p = await rpc('arcade_public_profile', { p_user: r.user_id });
-            const c = el('div', null, { class: 'ap-profile' });
-            if (!p) c.textContent = 'This player keeps their profile private.';
+            const player = await rpc('arcade_public_profile', { p_user: row.user_id });
+            if (seq !== request || !out.isConnected) return;
+            const preview = el('div', null, { class: 'ap-profile', role: 'status' });
+            if (!player) preview.textContent = 'This player keeps their profile private.';
             else {
-              c.append(el('h3', p.profile.username));
-              table(
-                c,
-                ['Game', 'Statistic', 'Value'],
-                p.stats.map((s) => [names[s.game_id], s.stat, format(s.value)]),
-              );
+              preview.append(el('h3', player.profile.username));
+              table(preview, ['Game', 'Statistic', 'Value'], player.stats.map((value) => {
+                const stat = statisticDefinition(defs, value.game_id, value.stat);
+                return [names[value.game_id], statisticLabel(stat), formatStatistic(stat, value.value)];
+              }));
             }
             out.querySelector('.ap-profile')?.remove();
-            out.append(c);
-          } catch (e) {
-            status(e.message, true);
+            out.append(preview);
+          } catch (error) {
+            if (seq === request && out.isConnected) status(error.message, true);
           }
         };
-        return [r.rank, b, format(r.value)];
-      }),
-    );
-    const nav = el('div', null, { class: 'ap-actions' });
-    out.append(nav);
-    if (page > 0) {
-      button('Previous', async () => {
-        page--;
-        await load();
-      }, nav);
+        return [row.rank, control, formatStatistic(definition, row.value)];
+      }));
+      if (page > 0 || (page + 1) * 25 < data.total) {
+        const pages = el('div', null, { class: 'ap-actions' });
+        if (page > 0) button('Previous', () => { page--; return load(); }, pages);
+        if ((page + 1) * 25 < data.total) button('Next', () => { page++; return load(); }, pages);
+        out.append(pages);
+      }
     }
-    if ((page + 1) * 25 < data.total) {
-      button('Next', async () => {
-        page++;
-        await load();
-      }, nav);
-    }
-    out.append(
-      el(
-        'p',
-        'Verified results from opted-in players only. Equal values share a rank; ties display by first attainment, then player ID. Weeks start Monday at 00:00 UTC. Balances are never ranked.',
-        { class: 'ap-note' },
-      ),
-    );
+    out.append(rankingRules(definition));
   }
-  for (const select of [game, stat, period]) {
-    select.onchange = () => {
-      if (select === game) options();
-      page = 0;
-      load().catch((e) => status(e.message, true));
-    };
-  }
-  options();
-  await load();
+  stat.onchange = resetPage;
+  period.onchange = resetPage;
+  await selectGame(gameButtons.keys().next().value);
 }
 client.auth.onAuthStateChange((event, session) => {
   if (event === 'SIGNED_IN' && user?.id === session?.user.id) return;

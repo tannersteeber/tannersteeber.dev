@@ -1,6 +1,6 @@
 {
   "name": "tannersteeber.dev",
-  "version": "0.9.10",
+  "version": "0.9.11",
   "description": "Personal Portfolio Website - Tanner Steeber",
   "scripts": {
     "build": "node scripts/build-arcade.mjs"

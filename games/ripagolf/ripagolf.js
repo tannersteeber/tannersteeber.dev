@@ -8,7 +8,7 @@ import { GolfWorld } from './GolfWorld.js?v=20261026-touch-9';
 import { GolfStore } from './Store.js?v=arcade-platform-1';
 import { ThemeAdapter } from './ThemeAdapter.js?v=20261026-touch-9';
 import { GolfControls } from './Controls.js?v=20261026-touch-9';
-import { GolfUI } from './UI.js?v=20261026-touch-9';
+import { GolfUI } from './UI.js?v=0.9.11';
 import { GolfAudio } from './Audio.js?v=20261026-touch-9';
 import {
   clamp,
@@ -486,8 +486,15 @@ export default class RipaGolf {
     this.confirmedShot = null;
   }
   restoreCloudRun() {
-    const session = this.platform?.session;
-    if (!session) return;
+    if (!this.platform) return;
+    const session = this.platform.session;
+    if (session?.status !== 'active') {
+      if (this.store.run) {
+        this.store.run = null;
+        this.store.save();
+      }
+      return;
+    }
     const s = session.state, seed = Number(session.seed), index = s.holeIndex;
     // The server snapshot owns ball position and outcomes; cloud/local saves only hold preferences and presentation.
     this.store.run = {
@@ -610,13 +617,10 @@ export default class RipaGolf {
     else this.pause();
   }
   openSettings() {
-    this.settingsReturn = this.phase;
-    this.settingsKind = this.ui.kind;
     if (['aim', 'flight', 'timing', 'prediction', 'overview'].includes(this.phase)) this.pause();
     this.ui.settings();
   }
   closeSettings() {
-    const kind = this.settingsKind;
     this.ui.close();
     if (this.phase === 'paused') this.ui.pause();
     else if (this.phase === 'title') this.ui.title();

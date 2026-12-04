@@ -1,6 +1,5 @@
-/* Game changelogs live here, newest first; website release notes stay in projects.html.
- * Use Feature / Update / Patch labels and dates when known. Game history is independent
- * of website version numbers. Add future categories with genre. */
+/* I keep game updates here, newest first, and website release notes in projects.html.
+ * I use Feature, Update and Patch labels and include dates when known. */
 Arcade.register({
   id: 'cruise',
   title: 'Cruise',
@@ -12,11 +11,20 @@ Arcade.register({
   info: {
     about: [
       'An endless, relaxed 3D drive through procedural countryside, with forests, open fields and changing elevation. There is no finish line or time pressure. Optional piston and brake-rotor pickups add a small collection challenge.',
-      'Choose automatic cruising or manual acceleration, enable optional road assistance, and make the drive your own with four camera views, time of day and weather. Drive over pistons for 100 points and brake rotors for 150; the HUD tracks your parts and session score. Your longest drive is saved in this browser.',
+      'Choose automatic cruising or manual acceleration, enable optional road assistance, and make the drive your own with four camera views, time of day and weather. Drive over pistons for 100 points and brake rotors for 150; the HUD tracks your parts and session score. Your longest drive is saved with your Arcade account.',
     ],
     controls:
       'A/D or arrow keys to steer. W/S or up/down to adjust speed. Choose held mouse, touch or optional calibrated tilt steering in Settings. Gas and Brake buttons are available in every camera and speed mode. Escape or Pause opens the menu.',
     updates: [{
+      title: 'Verified driving & progress',
+      items: [
+        'Feature — Account stats track verified distance, parts, collection score and completed drives.',
+        'Feature — Compete for longest completed drive and unlock five driving and collection milestones.',
+        'Feature — Eligible verified driving earns Arcade Points as you play.',
+        'Patch — Checkpoints save in the background so the road keeps moving while a save is pending.',
+        'Update — Grouped speed, steering, weather, audio and appearance settings.',
+      ],
+    }, {
       title: 'Controls & mobile polish',
       date: '2026-10-26',
       items: [
@@ -51,11 +59,20 @@ Arcade.register({
   info: {
     about: [
       'An endless 3D highway game built around traffic weaving. Keep moving, find gaps between cars and earn bonuses for close passes. Consecutive near misses build a score multiplier.',
-      'Traffic includes sedans, SUVs, vans and trucks, with adjustable density. A collision ends the run; restart to challenge your personal best, saved in this browser.',
+      'Traffic includes sedans, SUVs, vans and trucks, with adjustable density. A collision ends the run; restart to challenge your personal best, saved with your Arcade account.',
     ],
     controls:
       'A/D or arrow keys to steer. W/S or up/down to boost or brake. Mouse, touch and optional calibrated tilt steering share the same settings as Cruise. Escape or the pause button opens the menu.',
     updates: [{
+      title: 'Verified runs & progress',
+      items: [
+        'Feature — Verified runs track passes, near misses, best scores, combos and survival time.',
+        'Feature — Compare completed runs by traffic difficulty and unlock five driving milestones.',
+        'Feature — Earn Arcade Points during eligible verified driving. Changing traffic difficulty keeps personal progress and excludes the run from the ranked boards.',
+        'Patch — Checkpoints save in the background during gameplay.',
+        'Update — Moved traffic density into Gameplay and grouped the remaining settings by purpose.',
+      ],
+    }, {
       title: 'Controls & mobile polish',
       date: '2026-10-26',
       items: [
@@ -86,16 +103,25 @@ Arcade.register({
   icon: 'games/ripagolf/mark.svg',
   releaseDate: '2026-10-24',
   description:
-    'Swing. Predict. Survive. Read each golf hole, lock in a prediction and build your virtual-point streak.',
+    'Swing. Predict. Survive. Read each golf hole, lock in a prediction and build your streak.',
   href: 'games/ripagolf/',
   info: {
     about: [
       'Endless seeded par 3, 4 and 5 holes with nine clubs, wind, slopes, sand, water and putting. Choose your performance prediction before each hole; a win extends the streak and a miss ends the run.',
-      'Free virtual points only, with no money, purchases or prizes. Your statistics, milestone badges, settings and current run are saved in this browser. Website themes transform the table and course accents without resetting play.',
+      'Free virtual points only, with no money, purchases or prizes. Your statistics, milestone badges, settings and current run are saved with your Arcade account. Website themes transform the table and course accents without resetting play.',
     ],
     controls:
       'On mobile, swipe upward in the dedicated swing zone. On desktop, set Power and use Time swing / Space and strike at the center. A/D aim (Shift for precision), 1–9 select clubs, drag the course to adjust the view, and use the mouse wheel to zoom. Escape pauses.',
     updates: [{
+      title: 'Verified predictions & progress',
+      items: [
+        'Update — Completed holes track correct predictions and streaks in your account.',
+        'Feature — Compare your highest verified prediction run score on the leaderboard.',
+        'Feature — Eligible verified holes earn Arcade Points based on play, prediction difficulty, strokes and correct-prediction streaks.',
+        'Patch — Expired runs clear cleanly while keeping game settings.',
+        'Update — Moved course guides into Gameplay and grouped swing, display, audio and theme settings.',
+      ],
+    }, {
       title: 'Shot controls & course views',
       date: '2026-10-26',
       items: [

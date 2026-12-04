@@ -1,7 +1,7 @@
 // One error boundary for module loading and initialization on static hosts.
 import { SiteTheme } from './engine/SettingsManager.js?v=arcade-platform-1';
 import { installGameTouch } from './ui/GameTouch.js?v=20261026-touch-1';
-import { requireArcade } from './services/ArcadeServices.js';
+import { requireArcade } from './services/ArcadeServices.js?v=verified-records-1';
 SiteTheme.apply();
 const root = document.getElementById('game-root');
 installGameTouch(root);

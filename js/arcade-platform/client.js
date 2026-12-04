@@ -31,6 +31,7 @@ export async function invoke(body) {
       message = (await error.context.json()).error || message;
     } catch {}
     const failure = new Error(message);
+    failure.status = error.context?.status;
     if (error.context?.status === 409) failure.code = '40001';
     throw failure;
   }

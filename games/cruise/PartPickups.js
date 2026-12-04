@@ -1,9 +1,8 @@
 /* A small, bounded pool of original car-part collectibles, placed in road coordinates. */
 import * as THREE from '../vendor/three.module.js';
 import { color, MeshBuilder } from '../shared/engine/MeshBuilder.js';
-import { mulberry32 } from '../shared/engine/RoadGenerator.js';
+import { PickupSimulation } from '../shared/simulation/PickupSimulation.js';
 
-const TYPES = [{ name: 'Piston', points: 100 }, { name: 'Brake rotor', points: 150 }];
 function append(b, geometry, tint) {
   const p = geometry.attributes.position, n = geometry.attributes.normal, start = b.n;
   for (let i = 0; i < p.count; i++) {
@@ -40,8 +39,9 @@ function models() {
   return [piston.build(), rotor.build()];
 }
 
-export class PartPickups {
+export class PartPickups extends PickupSimulation {
   constructor(scene, road, seed, palette, onCollect) {
+    super(seed, onCollect);
     this.scene = scene;
     this.road = road;
     this.seed = seed;
@@ -55,13 +55,13 @@ export class PartPickups {
       side: THREE.DoubleSide,
     });
     this.haloGeometry = new THREE.RingGeometry(.62, .71, 24);
-    this.items = Array.from({ length: 12 }, () => {
+    this.items = this.items.map((item) => {
       const mesh = new THREE.Mesh(this.geometry[0], this.material);
       const halo = new THREE.Mesh(this.haloGeometry, this.haloMaterial);
       halo.rotation.x = -Math.PI / 2;
       mesh.visible = halo.visible = false;
       scene.add(mesh, halo);
-      return { mesh, halo, active: false, s: 0, d: 0, type: 0 };
+      return Object.assign(item, { mesh, halo });
     });
     this.sample = {};
     this.setPalette(palette);
@@ -72,46 +72,19 @@ export class PartPickups {
     this.material.emissive.copy(palette.accent).multiplyScalar(.12);
   }
   reset(view) {
-    this.rng = mulberry32(this.seed + 6197);
-    this.nextS = 45;
+    super.reset(view);
     this.time = 0;
-    this.lastS = 0;
-    this.lastD = 0;
-    for (const item of this.items) {
-      item.active = false;
-      item.mesh.visible = item.halo.visible = false;
-    }
-    this.update(0, { s: 0, d: 0 }, false, view);
+    if (this.geometry) this.render();
   }
   update(dt, vehicle, collect, view) {
     this.time += dt;
+    this.advance(vehicle, collect, view);
+    this.render();
+  }
+  render() {
     for (const item of this.items) {
-      if (!item.active) continue;
-      const span = vehicle.s - this.lastS;
-      const t = span > 0 ? Math.max(0, Math.min(1, (item.s - this.lastS) / span)) : 1;
-      const d = this.lastD + (vehicle.d - this.lastD) * t;
-      const crossed = Math.min(this.lastS, vehicle.s) <= item.s + 2.5 &&
-        Math.max(this.lastS, vehicle.s) >= item.s - 2.5;
-      if (collect && crossed && Math.abs(d - item.d) < 1.3) {
-        item.active = false;
-        item.mesh.visible = item.halo.visible = false;
-        this.onCollect(TYPES[item.type]);
-      } else if (item.s < vehicle.s - 6 || item.s > vehicle.s + view + 30) {
-        item.active = false;
-        item.mesh.visible = item.halo.visible = false;
-      }
-    }
-    // Recycling never creates a part behind or on top of the player.
-    this.nextS = Math.max(this.nextS, vehicle.s + 30);
-    for (const item of this.items) {
-      if (item.active || this.nextS > vehicle.s + view * .85) continue;
-      item.s = this.nextS;
-      item.d = [-2.3, -1.7, 0, 1.7, 2.3][Math.floor(this.rng() * 5)];
-      item.type = Math.floor(this.rng() * TYPES.length);
-      item.active = true;
-      item.mesh.geometry = this.geometry[item.type];
-      item.mesh.visible = item.halo.visible = true;
-      this.nextS += 65 + this.rng() * 40;
+      item.mesh.visible = item.halo.visible = item.active;
+      if (item.active) item.mesh.geometry = this.geometry[item.type];
     }
     for (const item of this.items) {
       if (!item.active) continue;
@@ -120,8 +93,6 @@ export class PartPickups {
       item.mesh.rotation.y = this.time * .85 + item.s;
       item.halo.position.set(x, p.y + .075, z);
     }
-    this.lastS = vehicle.s;
-    this.lastD = vehicle.d;
   }
   dispose() {
     for (const item of this.items) this.scene.remove(item.mesh, item.halo);

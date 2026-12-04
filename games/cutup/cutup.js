@@ -1,8 +1,8 @@
 import { miles, mph } from '../shared/engine/Units.js';
 /* Cutup — fast highway traffic weaving with near-miss scoring. */
 import * as THREE from '../vendor/three.module.js';
-import { DrivingGame } from '../shared/engine/DrivingGame.js?v=arcade-platform-1';
-import { RoadGenerator, smoothstep } from '../shared/engine/RoadGenerator.js';
+import { DrivingGame } from '../shared/engine/DrivingGame.js?v=0.9.11';
+import { RoadGenerator, smoothstep } from '../shared/engine/RoadGenerator.js?v=driving-replay-1';
 import { color } from '../shared/engine/MeshBuilder.js';
 import {
   addBuilding,
@@ -14,14 +14,15 @@ import {
   addRound,
   addSegment,
 } from '../shared/engine/Scenery.js';
-import { TrafficSystem } from '../shared/engine/TrafficSystem.js';
-import { CAR_TYPES } from '../shared/engine/AssetManager.js';
+import { TrafficSystem } from '../shared/engine/TrafficSystem.js?v=driving-checkpoints-1';
+import { CAR_TYPES } from '../shared/simulation/VehicleDimensions.js';
+import { ROAD_RULES, VEHICLE_EXTRAS, TRAFFIC_DENSITY, COMBO_WINDOW, cutupControls,
+  advanceCutupScore, awardPass, inspectTraffic, multiplier, trafficDensity,
+} from '../shared/simulation/DrivingRules.js';
 
 const LANES = 4, LANE_W = 3.6, HALF = LANES * LANE_W / 2; // 7.2 m
 const BARRIER = HALF + 1.8;
 const ZONE_LEN = 1800;
-const DENSITY = { low: 0.6, medium: 1, high: 1.5, extreme: 2.1 };
-const COMBO_WINDOW = 3.2;
 
 const hash = (n) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -44,12 +45,13 @@ class Cutup extends DrivingGame {
         label: 'mph',
       }, { id: 'mult', label: 'Combo' }],
       controlsExtra: [['W / S  or  ↑ / ↓', 'Boost / brake']],
-      vehicleExtra: { limit: BARRIER - 0.5 - 0.95, roadHalf: HALF, grassDrag: 0, wallScrape: true },
+      vehicleExtra: VEHICLE_EXTRAS.cutup,
       settingsFields: [
         {
           type: 'select',
           key: 'cutup.traffic',
           label: 'Traffic density',
+          hint: 'Keep the same density for a run to count toward its leaderboard.',
           options: [['low', 'Light'], ['medium', 'Normal'], ['high', 'Heavy'], [
             'extreme',
             'Rush hour',
@@ -58,6 +60,7 @@ class Cutup extends DrivingGame {
         {
           type: 'select',
           key: 'cutup.timeOfDay',
+          section: 'display',
           label: 'Time of day',
           options: [['auto', 'Match site theme'], ['day', 'Day'], ['sunset', 'Sunset'], [
             'night',
@@ -67,6 +70,7 @@ class Cutup extends DrivingGame {
         {
           type: 'select',
           key: 'cutup.weather',
+          section: 'display',
           label: 'Weather',
           options: [['clear', 'Clear'], ['fog', 'Fog'], ['rain', 'Rain']],
         },
@@ -108,8 +112,7 @@ class Cutup extends DrivingGame {
 
   createRoad() {
     this._colors();
-    const g = this, r = Math.sin;
-    const ph = [1.7, 0.4, 3.9, 2.6];
+    const g = this;
     return new RoadGenerator({
       seed: this.seed,
       halfWidth: HALF,
@@ -117,11 +120,7 @@ class Cutup extends DrivingGame {
       terrainAmp: 3.5,
       terrainEdge: HALF + 2.0,
       terrainSpan: 50,
-      curvature: (s) => {
-        const straight = smoothstep(0.05, 0.65, r(s / 1700 + ph[0]));
-        return straight * (0.0016 * r(s / 520 + ph[1]) + 0.0012 * r(s / 230 + ph[2]));
-      },
-      elevation: (s) => 3 * r(s / 700 + ph[3]) + 1.5 * r(s / 290 + ph[0]),
+      ...ROAD_RULES.cutup,
       profile: (s, road) => {
         const c = g.pc, [ga, gb] = g._ground(s), out = [];
         const gr = (o) => ({ o, w: road.weight(o), c: ga, c2: gb, v: 0.04 });
@@ -301,6 +300,7 @@ class Cutup extends DrivingGame {
       lanes: LANES,
       laneWidth: LANE_W,
       max: 28,
+      seed: this.seed,
     });
   }
 
@@ -310,7 +310,7 @@ class Cutup extends DrivingGame {
   }
 
   get densityMul() {
-    return DENSITY[this.settings.get('cutup.traffic')] || 1;
+    return TRAFFIC_DENSITY[this.settings.get('cutup.traffic')] || 1;
   }
 
   /* ---------- run flow ---------- */
@@ -322,14 +322,15 @@ class Cutup extends DrivingGame {
     this.maxCombo = 0;
     this.passes = 0;
     this.newBest = false;
-    this.traffic && this.traffic.reset();
+    this.finalMetrics = null;
+    if (this.traffic) { this.traffic.seed = this.seed; this.traffic.reset(); }
   }
 
   onRunStart() {
     this.vehicle.speed = 30;
     this.vehicle.targetSpeed = 34;
     this.traffic.reset();
-    this.traffic.prefill(this.vehicle.s, this.view, this.densityMul);
+    this.traffic.prefill(this.vehicle.s, this.simulationView, this.densityMul);
     this.hud.toast('GO', 'info');
   }
 
@@ -343,93 +344,50 @@ class Cutup extends DrivingGame {
       }
       return;
     }
-    v.assist = 0;
-    v.autoSpeed = true;
-    const base = 34 + Math.min(1, this.t / 150) * 22; // gentle ramp to ~200 km/h
-    v.targetSpeed = Math.max(
-      27,
-      Math.min(72, base + (inp.throttle > 0 ? 13 : inp.throttle < 0 ? -9 : 0)),
-    );
+    cutupControls(this, v, inp);
   }
 
   updateRun(dt, st) {
     const v = this.vehicle, T = this.traffic;
     if (!T) return;
     if (st === 'title') return;
-    const dens = this.densityMul * (0.85 + 0.4 * Math.min(1, this.t / 150));
-    T.update(dt, v.s, v.speed, dens, this.view);
+    const dens = trafficDensity(this.settings.get('cutup.traffic'), this.t);
+    T.update(dt, v.s, v.speed, dens, this.simulationView);
     if (st !== 'playing') return;
-
-    this.t += dt;
-    if (this.comboT > 0) {
-      this.comboT -= dt;
-      if (this.comboT <= 0) this.combo = 0;
-    }
-    const mult = this._mult();
-    this.score += dt * (6 + v.speed * 0.5) * (1 + Math.min(this.t, 300) / 600) * mult;
-
-    const P = CAR_TYPES.player;
-    for (const c of T.cars) {
-      if (!c.active) continue;
-      const ds = c.s - v.s, dd = c.d - v.d;
-      const hl = (P.L + c.L) / 2, hw = (P.W + c.W) / 2;
-      if (Math.abs(ds) < hl && Math.abs(dd) < hw) {
-        this._crash(dd);
-        return;
-      }
-      const zone = P.L / 2 + c.L / 2 + 0.6;
-      if (Math.abs(ds) < zone) {
-        c.inZone = true;
-        c.minGap = Math.min(c.minGap, Math.abs(dd) - (P.W + c.W) / 2);
-      } else if (c.inZone) {
-        c.inZone = false;
-        if (ds < 0) this._passed(c.minGap);
-        c.minGap = 99;
-      }
-    }
+    advanceCutupScore(this, dt, v.speed);
+    inspectTraffic(v, T.cars, CAR_TYPES.player,
+      (gap) => this._passed(gap), (dd) => this._crash(dd));
   }
 
   _mult() {
-    return Math.min(6, 1 + this.combo * 0.5);
+    return multiplier(this.combo);
   }
 
   _passed(gap) {
-    let base = 0, label = '', level = 0;
-    if (gap < 0.75) {
-      base = 200;
-      label = 'NEAR MISS';
-      level = 2;
-    } else if (gap < 1.3) {
-      base = 80;
-      label = 'CLOSE PASS';
-      level = 1;
-    } else return;
-    this.combo++;
-    this.passes++;
-    this.maxCombo = Math.max(this.maxCombo, this.combo);
-    this.comboT = COMBO_WINDOW;
-    const pts = Math.round(base * this._mult());
-    this.score += pts;
-    this.hud.toast(label + '  +' + pts, level === 2 ? 'hot' : 'ok');
-    this.audio.nearMiss(level);
+    const event = awardPass(this, gap);
+    if (!event) return;
+    this.hud.toast(event.label + '  +' + event.points, event.level === 2 ? 'hot' : 'ok');
+    this.audio.nearMiss(event.level);
   }
 
   _crash(dd) {
+    this.finalMetrics = this.runMetrics();
     this.vehicle.crash(dd > 0 ? -1 : 1);
     this.audio.crash();
     this.cameraCtl.addShake(0.9);
     this.hud.flash();
     this.hud.toast('CRASH', 'bad');
-    const final = Math.floor(this.score);
-    this.newBest = this.settings.submitRecord('cutup.best', final);
+    if (!this.platform?.usesVerifiedDriving) {
+      this.newBest = this.settings.submitRecord('cutup.best', Math.floor(this.score));
+    }
     this.endRun(() => ({
       title: this.newBest ? 'New best!' : 'Crashed',
-      score: final.toLocaleString() + ' pts',
+      score: this.finalMetrics.score.toLocaleString() + ' pts',
       lines: [
-        'Best: ' + Math.max(final, this.settings.record('cutup.best')).toLocaleString(),
-        'Distance: ' + miles(this.vehicle.s),
-        'Close passes: ' + this.passes + '   Best combo: ' + this.maxCombo,
-        'Time: ' + Math.floor(this.t) + ' s',
+        'Best: ' + this.bestRecord('score', 'cutup.best').toLocaleString(),
+        'Distance: ' + miles(this.finalMetrics.distance),
+        'Close passes: ' + this.finalMetrics.passes + '   Best combo: ' + this.finalMetrics.combo,
+        'Time: ' + Math.floor(this.finalMetrics.seconds) + ' s',
       ],
       primary: 'Drive again',
     }), 1.3);
@@ -438,7 +396,8 @@ class Cutup extends DrivingGame {
   updateHud() {
     const v = this.vehicle,
       score = Math.floor(this.score),
-      best = Math.max(score, this.settings.record('cutup.best'));
+      recordedBest = this.bestRecord('score', 'cutup.best'),
+      best = this.platform?.usesVerifiedDriving ? recordedBest : Math.max(score, recordedBest);
     this.hud.set('score', score.toLocaleString());
     this.hud.set('best', best.toLocaleString());
     this.hud.set('speed', String(mph(v.speed)));
@@ -450,6 +409,7 @@ class Cutup extends DrivingGame {
   }
 
   runMetrics() {
+    if (this.finalMetrics) return { ...this.finalMetrics };
     return {
       score: Math.floor(this.score),
       seconds: this.t,
@@ -459,12 +419,13 @@ class Cutup extends DrivingGame {
     };
   }
   titleRecord() {
-    const b = this.settings.record('cutup.best');
-    return b > 0 ? 'Best score: ' + b.toLocaleString() : '';
+    const b = this.bestRecord('score', 'cutup.best');
+    const label = this.platform?.usesVerifiedDriving ? 'Verified best score' : 'Best score';
+    return b > 0 ? label + ': ' + b.toLocaleString() : '';
   }
 
   saveRecords() {
-    if (this.state === 'playing' || this.state === 'paused') {
+    if (!this.platform?.usesVerifiedDriving && (this.state === 'playing' || this.state === 'paused')) {
       this.settings.submitRecord('cutup.best', Math.floor(this.score));
     }
   }

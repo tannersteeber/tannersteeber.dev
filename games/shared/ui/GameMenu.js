@@ -45,6 +45,9 @@ export class GameMenu {
     this.controlsBox = h('ul', { class: 'g-keys' });
     this.tiltBtn = this._btn('Enable Tilt Steering', c.onEnableTilt);
     this.tiltBtn.hidden = true;
+    this.savedRunBtn = this._btn('Resume saved drive', c.onRestore);
+    this.savedRunBtn.hidden = true;
+    this.newRunBtn = this._btn('Play', c.onPlay, true);
     this.screens.title = h(
       'section',
       { class: 'g-screen g-title', hidden: true },
@@ -63,7 +66,8 @@ export class GameMenu {
         h(
           'div',
           { class: 'g-actions' },
-          this._btn('Play', c.onPlay, true),
+          this.savedRunBtn,
+          this.newRunBtn,
           this._btn('Settings', c.onSettings),
         ),
         h('div', { class: 'g-actions' }, this.tiltBtn),
@@ -155,7 +159,9 @@ export class GameMenu {
     }
   }
 
-  showTitle(record, showTilt) {
+  showTitle(record, showTilt, canRestore = false) {
+    this.savedRunBtn.hidden = !canRestore;
+    this.newRunBtn.textContent = canRestore ? 'New drive' : 'Play';
     this.titleInfo.textContent = record || '';
     this.titleInfo.hidden = !record;
     this.tiltBtn.hidden = !showTilt;
