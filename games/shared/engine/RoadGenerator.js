@@ -11,22 +11,20 @@
 import * as THREE from '../../vendor/three.module.js';
 import { MeshBuilder } from './MeshBuilder.js';
 
-import { mulberry32, smoothstep } from './MathUtils.js';
+import { mulberry32, smoothstep } from './MathUtils.js?v=driving-replay-1';
+import { RoadPath } from '../simulation/RoadPath.js';
 
 // Preserve the existing module API for driving-game extensions.
-export { mulberry32, smoothstep } from './MathUtils.js';
+export { mulberry32, smoothstep } from './MathUtils.js?v=driving-replay-1';
 
-const START = -40; // first sample index (chunk -2 starts here)
-
-export class RoadGenerator {
+export class RoadGenerator extends RoadPath {
   /**
    * opts: seed, halfWidth, curvature(s), elevation(s), profile(s, road) -> [{o,dy,w,c,c2,v}],
    *       markings(road) -> [{o,w,c,dash}], decorate(builder, ctx), material,
    *       terrainAmp, terrainEdge, terrainSpan
    */
   constructor(opts) {
-    this.D = 3;
-    this.N = 20;
+    super(opts);
     Object.assign(this, opts);
     this.seed = opts.seed || 1;
     const r = mulberry32(this.seed * 31 + 7);
@@ -35,69 +33,15 @@ export class RoadGenerator {
     this.terrainAmp = opts.terrainAmp || 0;
     this.quality = 1;
     this.group = new THREE.Group();
-    this.pts = new Map();
     this.chunks = new Map();
-    this._e0 = this.elevation(0);
     this._col = new THREE.Color();
     this._tmpA = {};
     this._tmpB = {};
-    const p0 = {
-      x: 0,
-      y: this.elevation(START * this.D) - this._e0,
-      z: 0,
-      h: 0,
-      k: this.curvature(START * this.D),
-    };
-    this.pts.set(START, p0);
-    this.genIdx = START;
   }
 
   reset() {
     this.rebuildAll();
-    this.pts.clear();
-    this.pts.set(START, {
-      x: 0,
-      y: this.elevation(START * this.D) - this._e0,
-      z: 0,
-      h: 0,
-      k: this.curvature(START * this.D),
-    });
-    this.genIdx = START;
-  }
-
-  _ensure(idx) {
-    while (this.genIdx < idx) {
-      const i = this.genIdx, prev = this.pts.get(i);
-      const h = prev.h + prev.k * this.D, havg = (prev.h + h) / 2;
-      const s = (i + 1) * this.D;
-      this.pts.set(i + 1, {
-        x: prev.x + Math.sin(havg) * this.D,
-        z: prev.z + Math.cos(havg) * this.D,
-        y: this.elevation(s) - this._e0,
-        h,
-        k: this.curvature(s),
-      });
-      this.genIdx = i + 1;
-    }
-  }
-
-  /** Interpolated centre-line sample at distance s (written into out). */
-  at(s, out) {
-    out = out || {};
-    const fi = s / this.D, i = Math.floor(fi), t = fi - i;
-    this._ensure(i + 2);
-    const a = this.pts.get(i) || this.pts.get(START), b = this.pts.get(i + 1) || a;
-    out.x = a.x + (b.x - a.x) * t;
-    out.y = a.y + (b.y - a.y) * t;
-    out.z = a.z + (b.z - a.z) * t;
-    out.h = a.h + (b.h - a.h) * t;
-    out.k = a.k;
-    out.fx = Math.sin(out.h);
-    out.fz = Math.cos(out.h);
-    out.rx = -out.fz;
-    out.rz = out.fx;
-    out.slope = (b.y - a.y) / this.D;
-    return out;
+    this.resetPath();
   }
 
   /* ----- terrain helpers (shared by the mesh and by scenery placement) ----- */

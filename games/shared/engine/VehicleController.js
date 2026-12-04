@@ -8,6 +8,11 @@
  */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
+const SNAPSHOT_FIELDS = [
+  's', 'd', 'speed', 'lat', 'steer', 'yaw', 'roll', 'rollV', 'pitch', 'pitchV', 'heave',
+  'prevSlope', 'accelNow', 'targetSpeed', 'crashed', 'crashSpin', 'crashRollV', 'crashLat',
+  'offRoad', 'scraping', 'slope', 'assist', 'autoSpeed', 'roadHeading',
+];
 
 export const VEHICLE_PRESETS = {
   cruise: {
@@ -185,5 +190,15 @@ export class VehicleController {
   applyTo(obj) {
     obj.position.set(this.position.x, this.position.y + 0.02 + this.heave, this.position.z);
     obj.rotation.set(-Math.atan(this.slope) + this.pitch, this.yaw, this.roll);
+  }
+
+  snapshot() {
+    return Object.fromEntries(SNAPSHOT_FIELDS.map((key) => [key, this[key]]));
+  }
+
+  // Only restore a previously accepted server checkpoint, never a client position.
+  restore(state) {
+    for (const key of SNAPSHOT_FIELDS) this[key] = state[key];
+    this._place();
   }
 }

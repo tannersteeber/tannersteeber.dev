@@ -156,7 +156,7 @@
   border-color: var(--accent);
 }
 #arcade-account .btn-primary {
-  background: linear-gradient(90deg,var(--accent),var(--link));
+  background: var(--accent) linear-gradient(90deg,var(--accent),var(--link)) no-repeat border-box;
   border-color: transparent;
   color: var(--on-accent);
   box-shadow: none;
@@ -367,7 +367,78 @@
 #arcade-account .ap-nav .btn {
   padding: .6rem .9rem;
   border-radius: var(--radius-sm);
-  font-size: .75rem;
+  font-size: .85rem;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.ap-section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  padding-bottom: .65rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+#arcade-account .ap-section-nav .btn {
+  min-height: 44px;
+  padding: .45rem .8rem;
+  border-radius: var(--radius-sm);
+  background: none;
+  border-color: transparent;
+  text-transform: none;
+  letter-spacing: 0;
+}
+#arcade-account .ap-section-nav .btn:hover,
+#arcade-account .ap-section-nav button[aria-pressed=true] {
+  border-color: var(--border-strong);
+  background: var(--hover-bg-strong);
+  color: var(--link);
+}
+#arcade-account .ap-section-nav button[aria-pressed=true] {
+  border-bottom-color: var(--accent);
+}
+.ap-board-filters {
+  margin: .75rem 0;
+}
+.ap-card .ap-board-title {
+  margin: 1rem 0 .65rem;
+}
+.ap-ranking-opt-in,
+.ap-ranking-overview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .4rem .8rem;
+  margin: .75rem 0;
+  font-size: .9rem;
+}
+.ap-ranking-opt-in p {
+  margin: 0;
+}
+.ap-ranking-overview span {
+  color: var(--muted);
+}
+.ap-board-results > .ap-table-wrap th,
+.ap-board-results > .ap-table-wrap td {
+  padding-block: .45rem;
+  vertical-align: middle;
+}
+.ap-board-results > .ap-table-wrap th:last-child,
+.ap-board-results > .ap-table-wrap td:last-child {
+  text-align: right;
+}
+.ap-ranking-rules {
+  margin: .75rem 0 0;
+  font-size: .85rem;
+  color: var(--muted);
+}
+.ap-ranking-rules summary {
+  width: fit-content;
+  min-height: 44px;
+  line-height: 44px;
+  color: var(--link);
+  cursor: pointer;
 }
 #arcade-account .ap-nav button[aria-pressed=true] {
   border-color: var(--accent);
@@ -434,6 +505,64 @@
   color: var(--muted);
   font-size: .8rem;
   line-height: 1.5;
+}
+.ap-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,104px),1fr));
+  gap: .65rem;
+  padding: 0;
+  margin: .85rem 0 1.25rem;
+  list-style: none;
+}
+.ap-chip-grid li {
+  display: grid;
+  justify-items: center;
+  gap: .45rem;
+  padding: .75rem .35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--hover-bg);
+}
+.ap-chip {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  aspect-ratio: 1;
+  border: 2px dashed currentColor;
+  outline: 1px solid var(--border-strong);
+  outline-offset: 2px;
+  border-radius: 50%;
+  background: var(--chip-fill);
+  color: var(--chip-ink,#fff);
+  font: 800 .75rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.ap-chip[data-color="white"] { --chip-fill: #faf8f4; --chip-ink: #202024; }
+.ap-chip[data-color="red"] { --chip-fill: #a21e33; }
+.ap-chip[data-color="blue"] { --chip-fill: #2259ba; }
+.ap-chip[data-color="green"] { --chip-fill: #116247; }
+.ap-chip[data-color="black"] { --chip-fill: #19191d; }
+.ap-chip[data-color="purple"] { --chip-fill: #623787; }
+.ap-chip[data-color="gold"] { --chip-fill: #eebd53; --chip-ink: #251a04; }
+button.ap-chip {
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button.ap-chip:hover,
+button.ap-chip:focus-visible,
+button.ap-chip[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.ap-chip-order .ap-form {
+  max-width: 25rem;
+}
+.ap-chip-count {
+  color: var(--text);
+  font-size: .8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .ap-filters {
   align-items: end;
@@ -506,24 +635,121 @@
   border-top: 1px solid var(--border);
 }
 
+.ap-game-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.15rem;
+}
+.ap-game-header h2 {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  margin: 0;
+  overflow-wrap: normal;
+}
+.ap-game-detail .ap-game-header h2::before,
+.ap-game-detail .ap-game-header h2::after {
+  content: none;
+}
+.ap-game-header .btn {
+  flex-shrink: 0;
+}
+.ap-game-content > p,
+.ap-game-updates {
+  max-width: 72ch;
+}
+.ap-game-description {
+  font-weight: 600;
+}
+.ap-game-updates > section + section {
+  border-top: 1px solid var(--border);
+  padding-top: .35rem;
+  margin-top: 1.2rem;
+}
+.ap-game-updates ul {
+  padding-left: 1.25rem;
+  margin-bottom: 0;
+}
+.ap-game-updates li + li {
+  margin-top: .5rem;
+}
+.ap-progress-games {
+  display: grid;
+  gap: 1rem;
+}
+.ap-game-progress {
+  min-width: 0;
+  padding: clamp(.85rem,2.5vw,1.25rem);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.ap-game-progress > h3 {
+  margin: 0 0 .45rem;
+}
+.ap-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,136px),1fr));
+  gap: .65rem;
+  margin: .65rem 0 0;
+}
+.ap-stat-grid > div {
+  min-width: 0;
+  padding: .65rem .75rem;
+  border-radius: var(--radius-sm);
+  background: var(--hover-bg);
+}
+.ap-stat-grid dt {
+  color: var(--muted);
+  font-size: .8rem;
+}
+.ap-stat-grid dd {
+  margin: .2rem 0 0;
+  font-weight: 750;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+.ap-practice {
+  margin-top: .65rem;
+}
+.ap-practice summary {
+  padding-block: .7rem;
+  color: var(--link);
+  font-size: .85rem;
+  cursor: pointer;
+}
+.ap-achievement-count {
+  margin: .35rem 0;
+  font-weight: 700;
+  color: var(--link);
+}
 .ap-achievements {
   display: grid;
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr));
-  gap: 1rem;
-  margin-top: 1rem;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,185px),1fr));
+  gap: .75rem;
+  padding: 0;
+  margin: .75rem 0 0;
+  list-style: none;
 }
 .ap-achievement {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  padding: 1.1rem;
+  padding: .85rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--hover-bg);
 }
-.ap-achievement h3 {
-  margin: 0 0 .6rem;
-  font-size: 1rem;
+.ap-achievement[data-unlocked="true"] {
+  border-color: var(--accent);
+}
+.ap-achievement > .ap-note {
+  margin: .25rem 0 .75rem;
 }
 .ap-achievement-state {
+  margin: auto 0 .4rem;
   font-size: .8rem;
   font-weight: 700;
   color: var(--link);
@@ -532,6 +758,13 @@
   width: 100%;
   height: .5rem;
   accent-color: var(--accent);
+}
+@media (max-width: 480px) {
+  .ap-game-detail .ap-section-nav,
+  .ap-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
 }
 
 /* Retro and Rain retain their sharp edges and distinct surface treatments. */

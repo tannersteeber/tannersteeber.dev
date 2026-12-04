@@ -16,13 +16,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const YEAR = new Date().getFullYear();
   qsa('[data-year]').forEach((el) => el.textContent = YEAR);
 
-  /* ------------------ Signature (swaps in for the text name once the image is available) ------------------ */
-  qsa('.signature-img').forEach((el) => {
-    const probe = new Image();
-    probe.onload = () => el.parentNode.classList.add('has-signature');
-    probe.src = 'assets/signature.png?v=3';
-  });
-
   /* ------------------ Theme system ------------------ */
   const root = document.documentElement;
   const THEME_KEY = 'site-theme';

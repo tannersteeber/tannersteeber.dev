@@ -1,12 +1,17 @@
 // games/shared/engine/MathUtils.js
 function mulberry32(a) {
-  return function() {
+  const random = function() {
     a |= 0;
     a = a + 1831565813 | 0;
     let t = Math.imul(a ^ a >>> 15, 1 | a);
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
+  random.snapshot = () => a >>> 0;
+  random.restore = (state) => {
+    a = state >>> 0;
+  };
+  return random;
 }
 var smoothstep = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -625,12 +630,111 @@ function reward(id, streak) {
   return p ? Math.round(1e3 * p.mult * (1 + Math.min(50, Math.max(0, streak - 1)) * 0.04)) : 0;
 }
 
+// games/shared/services/point-estimate.js
+var pointPolicy = Object.freeze({
+  activityWindow: 30,
+  qualityWindow: 60,
+  golfShotLimit: 20,
+  base: 8,
+  bonus: 7,
+  dailyCap: 3600
+});
+var bounded = (value) => Math.max(0, Math.min(1, value));
+var timeUnit = 1e6;
+var qualityScale = 1e4;
+var unitsPerPoint = BigInt(60 * timeUnit * qualityScale);
+var PointEstimate = class {
+  constructor(saved) {
+    this.eligibleUs = saved?.eligibleUs ?? 0;
+    this.units = BigInt(saved?.units ?? "0");
+  }
+  snapshot() {
+    return { eligibleUs: this.eligibleUs, units: this.units.toString() };
+  }
+  add(eligibleUs, quality) {
+    this.eligibleUs += eligibleUs;
+    const rate = pointPolicy.base * qualityScale + pointPolicy.bonus * Math.round(bounded(quality) * qualityScale);
+    this.units += BigInt(eligibleUs) * BigInt(rate);
+  }
+  result() {
+    return {
+      eligibleSeconds: this.eligibleUs / timeUnit,
+      estimatedPoints: Math.min(pointPolicy.dailyCap, Number(this.units / unitsPerPoint))
+    };
+  }
+};
+
+// games/shared/services/golf-point-trial.js
+var GOLF_POINT_TRIAL = "golf-prediction-trial-v1";
+function golfHoleQuality({ won, par, strokes, prediction, streak }) {
+  const relativeScore = bounded((par + 1 - strokes) / 3);
+  if (!won) return 0.3 * relativeScore;
+  const multiplier = PREDICTIONS.find((choice) => choice.id === prediction)?.mult ?? 0;
+  const predictionDifficulty = bounded(Math.log2(1 + multiplier) / Math.log2(21));
+  const streakProgress = bounded((streak - 1) / 5);
+  return 0.4 + 0.3 * relativeScore + 0.15 * predictionDifficulty + 0.15 * streakProgress;
+}
+function updateGolfPointTrial(state, { revision, operation, holed, par, enabled, now }) {
+  if (!enabled || !Number.isSafeInteger(now) || now < 0) {
+    delete state.pointTrial;
+    return;
+  }
+  if (state.pointTrial?.version !== GOLF_POINT_TRIAL) {
+    if (revision !== 0 || operation !== "prediction") return;
+    const estimate2 = new PointEstimate();
+    state.pointTrial = {
+      version: GOLF_POINT_TRIAL,
+      estimate: estimate2.snapshot(),
+      result: estimate2.result(),
+      completedHoles: 0,
+      correctGuesses: 0,
+      streak: 0,
+      bestStreak: 0
+    };
+  }
+  const trial = state.pointTrial;
+  if (operation === "prediction") {
+    trial.hole = { startedAt: now, lastDecisionAt: now, priorFlightMs: 0, decisionUs: 0 };
+    return;
+  }
+  if (operation !== "shot" || !trial.hole) return;
+  const hole = trial.hole;
+  const observed = Math.max(now, hole.lastDecisionAt);
+  const elapsedUs = (observed - hole.lastDecisionAt) * 1e3;
+  const decisionUs = Math.max(0, elapsedUs - Math.round(hole.priorFlightMs * 1e3));
+  hole.decisionUs += Math.min(pointPolicy.golfShotLimit * 1e6, decisionUs);
+  hole.lastDecisionAt = observed;
+  hole.priorFlightMs = state.lastShot.steps * 1e3 / 120;
+  if (!holed) return;
+  const won = state.result.won;
+  const quality = golfHoleQuality({ won, par, strokes: state.strokes, prediction: state.prediction, streak: state.streak });
+  const estimate = new PointEstimate(trial.estimate);
+  const before = estimate.result().estimatedPoints;
+  estimate.add(hole.decisionUs, quality);
+  trial.estimate = estimate.snapshot();
+  trial.result = estimate.result();
+  trial.completedHoles++;
+  trial.correctGuesses += Number(won);
+  trial.streak = state.streak;
+  trial.bestStreak = Math.max(trial.bestStreak, state.streak);
+  trial.lastHole = {
+    index: state.holeIndex,
+    prediction: state.prediction,
+    won,
+    streak: state.streak,
+    estimatedPoints: trial.result.estimatedPoints - before,
+    eligibleSeconds: hole.decisionUs / 1e6,
+    observedSeconds: (observed - hole.startedAt) / 1e3
+  };
+  delete trial.hole;
+}
+
 // games/shared/services/golf-validator.js
 var GOLF_VERSION = "golf-v1";
 function golfCourse(seed, index) {
   return new Course(Number(seed) + Math.imul(index, 2654435769) >>> 0, index);
 }
-function validateGolf(session, request) {
+function validateGolf(session, request, context = {}) {
   const state = structuredClone(session.state), metrics = {};
   if (!Number.isInteger(state.holeIndex) || state.holeIndex < 1 || state.holeIndex > 1e4) {
     throw new Error("Invalid course state");
@@ -715,6 +819,14 @@ function validateGolf(session, request) {
       });
     }
   } else throw new Error("Unknown golf operation");
+  updateGolfPointTrial(state, {
+    revision: session.revision,
+    operation: request.operation,
+    holed: metrics.holes === 1,
+    par: course.par,
+    enabled: context.pointTrialEnabled === true,
+    now: context.now
+  });
   return { state, metrics, finished: !!state.result && !state.result.won };
 }
 export {

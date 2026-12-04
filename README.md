@@ -2,9 +2,14 @@
 
 My personal portfolio website — Tanner Steeber
 
+I keep development notes and tests in my ignored `.local-dev/` folder. The site and its Supabase
+backend source are in the repository. I use `npm ci` and `npm run build` to regenerate the Arcade
+client and shared validation bundles.
+
 ## Versioning
 
-I’m retiring my original plan to keep the site on `v0.9.x` indefinitely. I’m working toward `v1.0`; my current release is `v0.9.10`. Earlier version numbers remain in the update history.
+I’m working toward `v1.0`. This version is `v0.9.11`. Earlier versions remain in the project card’s
+update history. Each game keeps its own updates on its Arcade page.
 
 Every entry in a project's update notes starts with one of three labels:
 

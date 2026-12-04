@@ -15,12 +15,15 @@ await build({
   outfile: 'js/arcade-platform/vendor.js',
 });
 
-// The shared validator imports pure physics and math, without the renderer.
-await build({
-  entryPoints: ['games/shared/services/golf-validator.js'],
-  bundle: true,
-  format: 'esm',
-  platform: 'neutral',
-  target: 'es2022',
-  outfile: 'supabase/functions/arcade-api/golf-validator.js',
-});
+// Shared validators import pure physics and math, without the renderer.
+// Building validators does not enable database rollout, rewards or competitive rankings.
+for (const name of ['golf-validator', 'driving-validator', 'game-validators']) {
+  await build({
+    entryPoints: [`games/shared/services/${name}.js`],
+    bundle: true,
+    format: 'esm',
+    platform: 'neutral',
+    target: 'es2022',
+    outfile: `supabase/functions/arcade-api/${name}.js`,
+  });
+}

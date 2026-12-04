@@ -1,0 +1,48 @@
+.game-settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: .75rem;
+  margin-bottom: .65rem;
+}
+
+.game-settings-header > h2 {
+  margin: 0;
+}
+
+.game-settings-nav {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  flex: none;
+  gap: .35rem;
+  margin-bottom: .45rem;
+}
+
+.game-settings-nav button {
+  min-height: 40px;
+  padding: .3rem .15rem;
+  border: 1px solid var(--rg-border, var(--border-strong));
+  border-radius: .45rem;
+  background: var(--rg-felt, var(--card-surface-2));
+  color: var(--rg-text, var(--text));
+  font: 700 .75rem var(--font);
+  cursor: pointer;
+}
+
+.game-settings-nav button[aria-pressed="true"] {
+  border-color: var(--rg-accent, var(--accent));
+  background: color-mix(in srgb, var(--rg-accent, var(--accent)) 18%, var(--rg-felt, var(--card-surface-2)));
+  box-shadow: inset 0 -2px var(--rg-accent, var(--accent));
+}
+
+.game-settings-nav button:focus-visible {
+  outline: 2px solid var(--rg-accent, var(--accent));
+  outline-offset: 2px;
+}
+
+@media (max-width: 420px) {
+  .game-settings-nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

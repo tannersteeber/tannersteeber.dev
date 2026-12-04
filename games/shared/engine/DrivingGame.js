@@ -8,14 +8,15 @@ import { GameRenderer, QUALITY, webglAvailable } from './Renderer.js';
 import { GameEngine } from './GameEngine.js';
 import { InputManager } from './InputManager.js';
 import { AudioManager } from './AudioManager.js';
-import { AssetManager } from './AssetManager.js';
-import { VEHICLE_PRESETS, VehicleController } from './VehicleController.js';
+import { AssetManager } from './AssetManager.js?v=driving-replay-1';
+import { VEHICLE_PRESETS, VehicleController } from './VehicleController.js?v=driving-replay-1';
 import { CAMERA_MODES, CameraController } from './CameraController.js';
 import { Environment, getPalette } from './Environment.js';
-import { GameMenu } from '../ui/GameMenu.js?v=arcade-platform-1';
+import { GameMenu } from '../ui/GameMenu.js?v=driving-checkpoints-1';
 import { GameHUD } from '../ui/GameHUD.js?v=20261026-brand-1';
-import { SettingsPanel } from '../ui/SettingsPanel.js?v=20261026-brand-1';
+import { SettingsPanel } from '../ui/SettingsPanel.js?v=0.9.11';
 import { h } from '../ui/dom.js';
+import { DrivingRunController } from '../services/DrivingRunController.js?v=background-checkpoints-1';
 
 export class DrivingGame {
   /**
@@ -47,6 +48,11 @@ export class DrivingGame {
   }
   get view() {
     return this.quality.view;
+  }
+
+  // Gameplay horizon is pinned at run start; graphics changes only change rendering.
+  get simulationView() {
+    return this.runView ?? this.view;
   }
 
   async init(root) {
@@ -154,6 +160,7 @@ export class DrivingGame {
         this.audio.click();
       },
       onPlay: () => this.startRun(),
+      onRestore: () => this.restoreReplayRun(),
       onResume: () => this.resume(),
       onRestart: () => this.startRun(),
       onFinish: this.platform ? () => this.finishPractice() : null,
@@ -207,6 +214,8 @@ export class DrivingGame {
     this.menu.showTitle(
       this.titleRecord(),
       tiltMode && !this.input.tilt.active && this.input.tilt.status !== 'unavailable',
+      this.platform?.replaySession && this.platform.session.status === 'active' &&
+        Date.parse(this.platform.session.expires_at) > Date.now(),
     );
   }
 
@@ -263,20 +272,27 @@ export class DrivingGame {
   }
 
   async startRun() {
+    if (this._starting) return;
     if (this.platform && !this._starting) {
       this._starting = true;
       try {
-        if (
+        if (this.replay) {
+          await this.replay.flush('finish');
+          this.replay = null;
+        } else if (
           this.platform.session && this.runMetrics &&
           ['playing', 'paused', 'over', 'crashed'].includes(this.state)
         ) await this.platform.retry(() => this.platform.practice(this.runMetrics()));
-        await this.platform.retry(() => this.platform.start(true));
+        await this.platform.retry(() => this.platform.drivingAvailable
+          ? this.platform.startDriving({ ...this.drivingSettings(), view: this.view }, true) : this.platform.start(true));
       } finally {
         this._starting = false;
       }
     } else if (this._starting) return;
     this.audio.unlock();
     this.panel.close();
+    this.runView = this.view;
+    if (this.platform?.session) this.seed = Number(this.platform.session.seed);
     this.restWorld();
     this.vehicle.assist = 0;
     this.state = 'playing';
@@ -297,15 +313,45 @@ export class DrivingGame {
       } else this.hud.toast('Tilt is off — touch steering active', 'info');
     }
     this.onRunStart && this.onRunStart();
+    if (this.platform?.replaySession) {
+      this.replay = new DrivingRunController(this, this.platform);
+      this.replay.attach(this.platform.session.state);
+    }
+  }
+
+  drivingSettings() {
+    return this.cfg.id === 'cruise'
+      ? { view: this.simulationView, assist: this.settings.get('cruise.assist'),
+        autoSpeed: this.settings.get('cruise.autoSpeed'), speed: this.settings.get('cruise.speed') }
+      : { view: this.simulationView, density: this.settings.get('cutup.traffic') };
+  }
+
+  bestRecord(stat, setting) {
+    return this.platform?.usesVerifiedDriving
+      ? this.platform.verifiedStats[stat] ?? 0
+      : this.settings.record(setting);
+  }
+
+  async restoreReplayRun() {
+    if (this._starting || !this.platform?.replaySession) return;
+    this._starting = true;
+    this.audio.unlock();
+    try {
+      this.replay = new DrivingRunController(this, this.platform);
+      await this.replay.restoreAndResume();
+      if (this.replay.completed) { this.state = 'over'; this._showTitle(); return; }
+      this._resumePresentation();
+    } finally { this._starting = false; }
   }
 
   async finishPractice() {
     if (this._finishing) return;
     this._finishing = true;
-    this.pause();
+    this.pause(false);
     try {
       if (this.platform?.session) {
-        await this.platform.retry(() => this.platform.practice(this.runMetrics()));
+        if (this.replay) await this.replay.flush('finish');
+        else await this.platform.retry(() => this.platform.practice(this.runMetrics()));
       }
       await this.platform?.retry(() => this.platform.save());
       location.assign(this.cfg.backHref);
@@ -314,7 +360,7 @@ export class DrivingGame {
     }
   }
 
-  pause() {
+  pause(saveCheckpoint = true) {
     if (this.state !== 'playing') return;
     this.state = 'paused';
     this.input.setEnabled(false);
@@ -322,10 +368,24 @@ export class DrivingGame {
     this.saveRecords();
     this.hud.show(false);
     this.menu.showPause();
+    if (saveCheckpoint && this.replay && !this.replay.completed) this.replay.checkpoint('pause');
   }
 
-  resume() {
-    if (this.state !== 'paused') return;
+  async resume() {
+    if (this.state !== 'paused' || this._resuming) return;
+    this._resuming = true;
+    try {
+      if (this.replay && !this.replay.completed) await this.replay.flush('resume');
+      if (this.replay?.completed) {
+        this.state = 'over';
+        this._showTitle();
+        return;
+      }
+      this._resumePresentation();
+    } finally { this._resuming = false; }
+  }
+
+  _resumePresentation() {
     this.panel.close();
     this.state = 'playing';
     this.menu.hide();
@@ -352,7 +412,7 @@ export class DrivingGame {
 
   /** Called by subclasses when the run ends. */
   endRun(overInfo, delay = 0) {
-    if (this.platform && this.runMetrics) {
+    if (this.platform && this.runMetrics && !this.replay) {
       this.platform.practice(this.runMetrics()).catch((e) =>
         this.platform.problem(e, () => this.platform.practice(this.runMetrics()))
       );
@@ -361,23 +421,30 @@ export class DrivingGame {
     this.input.setEnabled(false);
     this.audio.setRunning(false);
     clearTimeout(this._overT);
-    this._overT = setTimeout(() => {
+    const show = () => { this._overT = setTimeout(() => {
       if (this.state !== 'crashed') return;
       this.state = 'over';
       this.hud.show(false);
       this.menu.showOver(overInfo());
-    }, delay * 1000);
+    }, delay * 1000); };
+    if (this.replay) {
+      void this.replay.flush('checkpoint').then((result) => {
+        if (result?.finished) show();
+        else { this.finalMetrics = null; this._resumePresentation(); }
+      }).catch((error) => this.platform.problem(error, () => location.reload()));
+    } else show();
   }
 
   _frame(dt) {
     const st = this.state;
-    if (st === 'paused' || st === 'loading') return;
+    if (st === 'paused' || st === 'loading' || this.replay?.busy) return;
     this.input.update(dt);
     const playing = st === 'playing';
     const inp = playing
       ? { steer: this.input.steer, throttle: this.input.throttle }
       : { steer: 0, throttle: 0 };
     const v = this.vehicle;
+    if (playing && this.replay && (dt <= 0 || !this.replay.record(dt, inp))) return;
 
     this.beforeVehicle && this.beforeVehicle(dt, inp, st);
     v.update(dt, inp);
@@ -387,6 +454,7 @@ export class DrivingGame {
         (inp.throttle < 0 || (v.autoSpeed && v.targetSpeed < v.speed - 0.5 && v.accelNow < -0.8)),
     );
     this.updateRun(dt, st, inp);
+    if (playing && this.replay) this.replay.afterFrame();
 
     this.road.update(v.s, this.view, 110, 1);
     v.applyTo(this.car.group);

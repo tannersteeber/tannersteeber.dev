@@ -5,7 +5,8 @@ import {
   player,
   rpc,
   scopedKey,
-} from '../../../js/arcade-platform/client.js';
+} from '../../../js/arcade-platform/client.js?v=driving-checkpoints-1';
+import { DrivingTransport } from './DrivingTransport.js';
 const keys = {
   cruise: 'tsd.arcade.settings.v1.cruise',
   cutup: 'tsd.arcade.settings.v1.cutup',
@@ -28,6 +29,23 @@ export class ArcadeServices {
     this.lastSave = '';
     this.saving = false;
   }
+  get drivingAvailable() {
+    return this.capabilities?.driving_version === 'driving-replay-v1' &&
+      this.capabilities.driving?.[this.game] === true;
+  }
+  get replaySession() {
+    return this.session?.validator_version === 'driving-replay-v1';
+  }
+  get usesVerifiedDriving() {
+    return this.drivingAvailable || this.replaySession;
+  }
+  async loadVerifiedStats() {
+    const stats = await checked(
+      client.from('arcade_stats').select('stat,value').eq('game_id', this.game)
+        .eq('period_id', 'all').eq('verified', true),
+    );
+    this.verifiedStats = Object.fromEntries(stats.map((s) => [s.stat, Number(s.value)]));
+  }
   async init() {
     const user = await player();
     window.ArcadePlayer = { id: user.id };
@@ -48,6 +66,26 @@ export class ArcadeServices {
       client.from('arcade_sessions').select('*').eq('game_id', this.game).eq('status', 'active')
         .maybeSingle(),
     );
+    if (this.session && Date.parse(this.session.expires_at) <= Date.now()) this.session = null;
+    if (this.game !== 'ripagolf') {
+      const { data, error } = await client.rpc('arcade_capabilities');
+      if (error && !['PGRST202', '42883'].includes(error.code)) throw error;
+      this.capabilities = data || {};
+      this.drivingTransport = new DrivingTransport({
+        storage: localStorage, key: this.drivingKey('pending'), send: invoke,
+        getSession: () => this.session, uuid: () => crypto.randomUUID(),
+        accept: async (result, id) => {
+          if (!this.session || this.session.id !== id) {
+            this.session = await checked(client.from('arcade_sessions').select('*').eq('id', id).maybeSingle());
+          }
+          if (this.session?.id === id && result.revision >= this.session.revision) {
+            this.session = { ...this.session, state: result.state, revision: result.revision,
+              status: result.finished ? 'completed' : 'active', clock_running: result.clockRunning,
+              clock_anchor_at: result.clockAnchorAt, expires_at: result.expiresAt || this.session.expires_at };
+          }
+        },
+      });
+    }
     client.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT' || (!session && event !== 'INITIAL_SESSION')) {
         this.instance?.pause();
@@ -86,6 +124,32 @@ export class ArcadeServices {
     this.session = s;
     return s;
   }
+  drivingKey(kind) {
+    return `tsd.arcade.driving.${kind}.${window.ArcadePlayer.id}.${this.game}`;
+  }
+  async startDriving(settings, replace = false) {
+    const key = this.drivingKey('start');
+    let pending = JSON.parse(localStorage.getItem(key) || 'null');
+    if (!pending) {
+      pending = { action: 'driving-start', game: this.game, key: crypto.randomUUID(), settings, replace };
+      localStorage.setItem(key, JSON.stringify(pending));
+    }
+    const result = await invoke(pending);
+    this.session = result.session;
+    localStorage.removeItem(key);
+    if (this.session.status !== 'active') {
+      throw Object.assign(new Error('That run has ended. Reload to start a new drive.'), { code: '40001' });
+    }
+    return this.session;
+  }
+  async driving(batch) {
+    try { return await this.drivingTransport.submit(batch); }
+    catch (error) {
+      // A rejected input stream needs reconciliation, not an endless retry of invalid evidence.
+      if ([400, 404].includes(error.status)) error.code = '40001';
+      throw error;
+    }
+  }
   async golf(operation, extra = {}) {
     if (!this.session) throw new Error('Start a run first.');
     const storageKey = `tsd.arcade.pending.${window.ArcadePlayer.id}`;
@@ -113,13 +177,35 @@ export class ArcadeServices {
     return result.state;
   }
   async restorePending() {
+    if (this.game !== 'ripagolf') {
+      try { await this.drivingTransport?.recover(); }
+      catch (error) {
+        if ([400, 404].includes(error.status)) error.code = '40001';
+        throw error;
+      }
+      return;
+    }
     const k = `tsd.arcade.pending.${window.ArcadePlayer.id}`;
     let pending;
     try {
       pending = JSON.parse(localStorage.getItem(k));
     } catch {}
     if (pending) {
-      const result = await invoke({ ...pending.request, key: pending.key });
+      let result;
+      try {
+        result = await invoke({ ...pending.request, key: pending.key });
+      } catch (error) {
+        if (![404, 409].includes(error.status)) throw error;
+        const saved = await checked(
+          client.from('arcade_sessions').select('id,status,expires_at')
+            .eq('id', pending.request.session).maybeSingle(),
+        );
+        if (saved?.status === 'active' && Date.parse(saved.expires_at) > Date.now()) throw error;
+        // A closed run can no longer accept an unsaved shot.
+        if (this.session?.id === pending.request.session) this.session = null;
+        localStorage.removeItem(k);
+        return;
+      }
       if (!this.session) {
         this.session = await checked(
           client.from('arcade_sessions').select('*').eq('id', pending.request.session)
@@ -192,6 +278,10 @@ export class ArcadeServices {
     b.onclick = async () => {
       if (this.conflict) {
         localStorage.removeItem(`tsd.arcade.pending.${window.ArcadePlayer.id}`);
+        if (this.game !== 'ripagolf') {
+          localStorage.removeItem(this.drivingKey('pending'));
+          localStorage.removeItem(this.drivingKey('draft'));
+        }
         location.reload();
         return;
       }
@@ -221,13 +311,7 @@ export async function requireArcade(game, root) {
   try {
     await service.init();
     await service.restorePending();
-    if (game === 'ripagolf') {
-      const stats = await checked(
-        client.from('arcade_stats').select('stat,value').eq('game_id', game).eq('period_id', 'all')
-          .eq('verified', true),
-      );
-      service.verifiedStats = Object.fromEntries(stats.map((s) => [s.stat, Number(s.value)]));
-    }
+    if (game === 'ripagolf' || service.usesVerifiedDriving) await service.loadVerifiedStats();
     return service;
   } catch (error) {
     root.classList.add('ready');

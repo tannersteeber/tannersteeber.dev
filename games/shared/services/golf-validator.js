@@ -2,11 +2,12 @@
 import { Course } from '../../ripagolf/Course.js';
 import { BallPhysics } from '../../ripagolf/BallPhysics.js';
 import { predictions, predictionWon, reward, scoreName } from '../../ripagolf/rules.js';
+import { updateGolfPointTrial } from './golf-point-trial.js';
 export const GOLF_VERSION = 'golf-v1';
 export function golfCourse(seed, index) {
   return new Course((Number(seed) + Math.imul(index, 0x9e3779b9)) >>> 0, index);
 }
-export function validateGolf(session, request) {
+export function validateGolf(session, request, context = {}) {
   const state = structuredClone(session.state), metrics = {};
   if (!Number.isInteger(state.holeIndex) || state.holeIndex < 1 || state.holeIndex > 10000) {
     throw new Error('Invalid course state');
@@ -93,5 +94,7 @@ export function validateGolf(session, request) {
       });
     }
   } else throw new Error('Unknown golf operation');
+  updateGolfPointTrial(state, { revision: session.revision, operation: request.operation,
+    holed: metrics.holes === 1, par: course.par, enabled: context.pointTrialEnabled === true, now: context.now });
   return { state, metrics, finished: !!state.result && !state.result.won };
 }

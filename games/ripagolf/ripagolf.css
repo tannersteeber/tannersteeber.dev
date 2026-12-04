@@ -241,6 +241,10 @@ html {
   margin: 0;
   color: var(--rg-text);
 }
+:root[data-page-theme="rain"] .rg-wordmark h1 {
+  font-size: clamp(1.65rem,min(8.5vw,8vh),3.5rem);
+  letter-spacing: 0;
+}
 .rg-tagline {
   color: var(--rg-accent);
   font-size: .8rem;
@@ -701,6 +705,27 @@ html {
   padding: 15px 0;
   border-bottom: 1px solid var(--rg-border);
   font-size: .83rem;
+}
+.rg-settings .rg-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.rg-settings-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.rg-setting > :first-child {
+  min-width: 0;
+}
+.rg-setting [type=checkbox] {
+  flex: none;
+}
+.rg-setting-range {
+  min-width: 0;
+}
+.rg-setting [type=range] {
+  min-width: 0;
 }
 .rg-setting-range {
   display: flex;

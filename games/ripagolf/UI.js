@@ -1,4 +1,5 @@
 import { h } from '../shared/ui/dom.js';
+import { settingsSections } from '../shared/ui/SettingsSections.js';
 import { CLUBS, PREDICTIONS, predictions, yards } from './rules.js?v=20261026-touch-9';
 import { PAGE_THEMES } from './ThemeAdapter.js?v=20261026-touch-9';
 export function wordmark() {
@@ -395,14 +396,16 @@ export class GolfUI {
       choices,
     );
   }
-  panel(kind, title, children) {
+  panel(kind, title, children, action) {
     this.kind = kind;
     this.modal.className = 'rg-modal rg-' + kind;
     this.modal.replaceChildren(
       h(
         'section',
         { class: 'rg-panel', role: 'dialog', 'aria-label': title },
-        h('h2', { text: title }),
+        action
+          ? h('div', { class: 'game-settings-header' }, h('h2', { text: title }), action)
+          : h('h2', { text: title }),
         ...children,
       ),
     );
@@ -532,7 +535,7 @@ export class GolfUI {
         )
       ),
     );
-    this.panel('prediction', 'Read the hole. Place your chip.', [
+    this.panel('prediction', 'Read the hole. Make a prediction.', [
       meta,
       this.map,
       h('p', {
@@ -815,7 +818,7 @@ export class GolfUI {
         { class: 'rg-award' },
         h('span', { class: 'rg-result-chip', 'aria-hidden': 'true', text: result.won ? '✓' : '×' }),
         h('strong', {
-          text: result.won ? '+' + num(result.points) + ' pts' : num(result.score) + ' run pts',
+          text: result.won ? 'Score +' + num(result.points) : 'Score ' + num(result.score),
         }),
       ),
       result.milestone ? h('p', { class: 'rg-milestone', text: result.milestone }) : null,
@@ -841,7 +844,7 @@ export class GolfUI {
     const tick = (now) => {
       if (!el.isConnected) return;
       const t = Math.min(1, (now - start) / 650);
-      el.textContent = '+' + num(points * (1 - (1 - t) ** 3)) + ' pts';
+      el.textContent = 'Score +' + num(points * (1 - (1 - t) ** 3));
       if (t < 1) this.countRaf = requestAnimationFrame(tick);
     };
     this.countRaf = requestAnimationFrame(tick);
@@ -851,7 +854,7 @@ export class GolfUI {
       rows = [
         ['Best streak', s.bestStreak],
         ['Highest run', num(s.highestScore)],
-        ['Lifetime points', num(s.lifetimePoints)],
+        ['Lifetime game score', num(s.lifetimePoints)],
         ['Current streak', this.game.store.run?.streak || 0],
         ['Holes completed', s.holes],
         ['Total strokes', s.strokes],
@@ -894,7 +897,7 @@ export class GolfUI {
           'On mobile, start at the right-side ring and swipe upward. The trail shows power and accuracy. Return to the start or leave the edge before release to cancel. Short swipes give finer putting control.',
           'On desktop, set the Power slider and use Time swing / Space, then strike when the needle reaches the center. A/D aim, number keys select clubs, canvas drag rotates the view and mouse wheel zooms.',
           'Use the putter on the green. Reduce power for precision. Ground slope, lie, bounce, spin and wind affect every shot.',
-          'Finish the hole. A matching prediction earns virtual points and extends the streak. A failed prediction ends the run.',
+          'Finish the hole. A matching prediction adds to your game score and extends the streak. A failed prediction ends the run.',
         ].map((text) => h('li', { text })),
       ),
       h('p', {
@@ -907,13 +910,18 @@ export class GolfUI {
   }
   settings() {
     const g = this.game, s = g.store.settings, body = h('div', { class: 'rg-settings-body' });
-    const row = (label, control) =>
-      body.append(h('label', { class: 'rg-setting' }, h('span', { text: label }), control));
+    const { navigation, panels } = settingsSections(body);
+    const row = (section, label, control) => {
+      const field = h('label', { class: 'rg-setting' }, h('span', { text: label }), control);
+      panels[section].append(field);
+      return field;
+    };
     row(
-      'Graphics',
+      'display',
+      'Graphics quality',
       h(
         'select',
-        { 'aria-label': 'Graphics', onchange: (e) => g.setting('graphics', e.target.value) },
+        { onchange: (e) => g.setting('graphics', e.target.value) },
         ['low', 'medium', 'high'].map((v) =>
           h('option', {
             value: v,
@@ -924,36 +932,33 @@ export class GolfUI {
       ),
     );
     for (
-      const [key, label, min, max, step] of [
-        ['swingSensitivity', 'Swing sensitivity', .4, 2, .05],
-        ['cameraSensitivity', 'Camera sensitivity', .4, 2, .05],
-        ['effects', 'Sound effects', 0, 1, .05],
-        ['music', 'Lounge music', 0, 1, .05],
+      const [section, key, label] of [
+        ['controls', 'swingSensitivity', 'Swing sensitivity'],
+        ['controls', 'cameraSensitivity', 'Camera sensitivity'],
+        ['audio', 'effects', 'Sound effects'],
+        ['audio', 'music', 'Lounge music'],
       ]
     ) {
-      const out = h('output', {
-        text: key.includes('Sensitivity')
-          ? s[key].toFixed(2) + '×'
-          : Math.round(s[key] * 100) + '%',
-      });
+      const sensitivity = section === 'controls';
+      const format = (value) => sensitivity ? value.toFixed(2) + '×' : Math.round(value * 100) + '%';
+      const out = h('output', { text: format(s[key]) });
       row(
+        section,
         label,
         h(
           'span',
           { class: 'rg-setting-range' },
           h('input', {
             type: 'range',
-            min,
-            max,
-            step,
+            min: sensitivity ? .4 : 0,
+            max: sensitivity ? 2 : 1,
+            step: .05,
             value: s[key],
             'aria-label': label,
             oninput: (e) => {
               const v = Number(e.target.value);
               g.setting(key, v);
-              out.textContent = key.includes('Sensitivity')
-                ? v.toFixed(2) + '×'
-                : Math.round(v * 100) + '%';
+              out.textContent = format(v);
             },
           }),
           out,
@@ -961,12 +966,15 @@ export class GolfUI {
       );
     }
     for (
-      const [key, label] of [['muted', 'Mute all audio'], ['reducedMotion', 'Reduced motion'], [
-        'puttingGuide',
-        'Putting slope grid',
-      ], ['greenHeightmap', 'Green heightmap & runoff arrows']]
+      const [section, key, label] of [
+        ['gameplay', 'puttingGuide', 'Putting slope grid'],
+        ['gameplay', 'greenHeightmap', 'Green heightmap and runoff arrows'],
+        ['display', 'reducedMotion', 'Reduced motion'],
+        ['audio', 'muted', 'Mute all audio'],
+      ]
     ) {
       row(
+        section,
         label,
         h('input', {
           type: 'checkbox',
@@ -980,6 +988,7 @@ export class GolfUI {
       current = document.documentElement.dataset.pageTheme || 'signature';
     if (!themes.some((t) => t.id === current)) themes.push({ id: current, label: current });
     row(
+      'theme',
       'Website theme',
       h(
         'select',
@@ -987,49 +996,51 @@ export class GolfUI {
           'aria-label': 'Website theme',
           onchange: (e) => {
             g.theme.setPage(e.target.value);
-            this.settings();
+            updateThemeRows(e.target.value);
           },
         },
         themes.map((t) => h('option', { value: t.id, selected: t.id === current, text: t.label })),
       ),
     );
-    if (current === 'signature') {
-      row(
-        'Appearance',
-        h(
-          'select',
-          {
-            'aria-label': 'Appearance',
-            onchange: (e) => g.theme.setDark(e.target.value === 'dark'),
-          },
-          [['light', 'Light'], ['dark', 'Dark']].map(([v, t]) =>
-            h('option', {
-              value: v,
-              selected:
-                document.documentElement.classList.contains('theme-dark') === (v === 'dark'),
-              text: t,
-            })
-          ),
+    const appearance = row(
+      'theme',
+      'Light / dark',
+      h(
+        'select',
+        { onchange: (e) => g.theme.setDark(e.target.value === 'dark') },
+        [['light', 'Light'], ['dark', 'Dark']].map(([value, label]) =>
+          h('option', {
+            value,
+            selected:
+              document.documentElement.classList.contains('theme-dark') === (value === 'dark'),
+            text: label,
+          })
         ),
-      );
+      ),
+    );
+    const hue = row(
+      'theme',
+      'Digital Rain hue',
+      h('input', {
+        type: 'range',
+        min: 0,
+        max: 360,
+        value: getComputedStyle(document.documentElement).getPropertyValue('--rain-h') || 144,
+        'aria-label': 'Digital Rain hue',
+        oninput: (e) => g.theme.setHue(Number(e.target.value)),
+      }),
+    );
+    function updateThemeRows(theme) {
+      appearance.hidden = theme !== 'signature';
+      hue.hidden = theme !== 'rain';
     }
-    if (current === 'rain') {
-      row(
-        'Digital Rain hue',
-        h('input', {
-          type: 'range',
-          min: 0,
-          max: 360,
-          value: getComputedStyle(document.documentElement).getPropertyValue('--rain-h') || 144,
-          'aria-label': 'Digital Rain hue',
-          oninput: (e) => g.theme.setHue(Number(e.target.value)),
-        }),
-      );
-    }
-    this.panel('settings', 'Table settings', [
-      body,
+    updateThemeRows(current);
+    this.panel(
+      'settings',
+      'Settings',
+      [navigation, body],
       this.button('Done', () => g.closeSettings(), true),
-    ]);
+    );
   }
   announce(text) {
     clearTimeout(this.toastTimer);

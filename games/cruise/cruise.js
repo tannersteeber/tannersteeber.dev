@@ -1,9 +1,10 @@
-import { PartPickups } from './PartPickups.js';
+import { PartPickups } from './PartPickups.js?v=driving-replay-1';
+import { ROAD_RULES, cruiseControls, VEHICLE_EXTRAS } from '../shared/simulation/DrivingRules.js';
 import { miles, mph } from '../shared/engine/Units.js';
 /* Cruise — endless, relaxing drive along winding procedural backroads. */
 import * as THREE from '../vendor/three.module.js';
-import { DrivingGame } from '../shared/engine/DrivingGame.js?v=arcade-platform-1';
-import { RoadGenerator, smoothstep } from '../shared/engine/RoadGenerator.js';
+import { DrivingGame } from '../shared/engine/DrivingGame.js?v=0.9.11';
+import { RoadGenerator, smoothstep } from '../shared/engine/RoadGenerator.js?v=driving-replay-1';
 import { color } from '../shared/engine/MeshBuilder.js';
 import { addBush, addHouse, addPine, addRock, addRound } from '../shared/engine/Scenery.js';
 
@@ -33,7 +34,7 @@ class Cruise extends DrivingGame {
         { id: 'score', label: 'Score' },
       ],
       controlsExtra: [['W / S  or  ↑ / ↓', 'Faster / slower']],
-      vehicleExtra: { limit: 8.4, roadHalf: HALF, grassDrag: 0.45, wallScrape: false },
+      vehicleExtra: VEHICLE_EXTRAS.cruise,
       settingsFields: [
         { type: 'check', key: 'cruise.autoSpeed', label: 'Automatic speed' },
         {
@@ -44,12 +45,12 @@ class Cruise extends DrivingGame {
           max: 40,
           step: 1,
           format: (v) => mph(v) + ' mph',
-          show: () => true,
         },
-        { type: 'check', key: 'cruise.assist', label: 'Road assist (keeps you in lane)' },
+        { type: 'check', key: 'cruise.assist', label: 'Road assist', hint: 'Helps keep your car in its lane.' },
         {
           type: 'select',
           key: 'cruise.timeOfDay',
+          section: 'display',
           label: 'Time of day',
           options: [['auto', 'Match site theme'], ['day', 'Day'], ['sunset', 'Sunset'], [
             'night',
@@ -59,6 +60,7 @@ class Cruise extends DrivingGame {
         {
           type: 'select',
           key: 'cruise.weather',
+          section: 'display',
           label: 'Weather',
           options: [['clear', 'Clear'], ['fog', 'Fog'], ['rain', 'Rain']],
         },
@@ -101,7 +103,7 @@ class Cruise extends DrivingGame {
 
   createRoad() {
     this._colors();
-    const g = this, r = (s) => Math.sin(s);
+    const g = this;
     const prof = (s, road) => {
       const c = g.pc, w = (o) => road.weight(o), out = [];
       const grass = (o) => ({ o, w: w(o), c: c.grassA, c2: c.grassB, v: 0.05 });
@@ -119,7 +121,6 @@ class Cruise extends DrivingGame {
       [6.8, 10, 16, 24, 34, 48, 70].forEach((o) => out.push(grass(o)));
       return out;
     };
-    const ph = [0.7, 2.1, 4.4, 1.3, 5.2, 3.3];
     return new RoadGenerator({
       seed: this.seed,
       halfWidth: HALF,
@@ -127,13 +128,7 @@ class Cruise extends DrivingGame {
       terrainAmp: 8,
       terrainEdge: SHOULDER,
       terrainSpan: 45,
-      curvature: (s) => {
-        const tight = 1 + 1.5 * Math.pow(Math.max(0, r(s / 1100 + ph[4])), 2);
-        const k = 0.0045 * r(s / 260 + ph[0]) + 0.004 * r(s / 130 + ph[1]) +
-          0.003 * r(s / 610 + ph[2]) + 0.004 * tight * r(s / 55 + ph[3]) * 0.8;
-        return Math.max(-0.0125, Math.min(0.0125, k));
-      },
-      elevation: (s) => 6 * r(s / 310 + ph[5]) + 3 * r(s / 140 + ph[1]) + 4 * r(s / 700 + ph[0]),
+      ...ROAD_RULES.cruise,
       profile: prof,
       markings: () => [
         { o: -HALF + 0.3, w: 0.14, c: g.pc.edge },
@@ -220,12 +215,9 @@ class Cruise extends DrivingGame {
       v.targetSpeed = this.demoSpeed();
       return;
     }
-    v.assist = s.get('cruise.assist') ? 1 : 0;
-    v.autoSpeed = s.get('cruise.autoSpeed');
-    if (v.autoSpeed) {
-      this.speedAdj = Math.max(-16, Math.min(16, this.speedAdj + inp.throttle * 9 * dt));
-      v.targetSpeed = Math.max(6, Math.min(42, s.get('cruise.speed') + this.speedAdj));
-    }
+    cruiseControls(this, v, dt, inp, {
+      assist: s.get('cruise.assist'), autoSpeed: s.get('cruise.autoSpeed'), speed: s.get('cruise.speed'),
+    });
   }
 
   resetRun() {
@@ -233,7 +225,8 @@ class Cruise extends DrivingGame {
     this.speedAdj = 0;
     this.parts = 0;
     this.score = 0;
-    this.pickups?.reset(this.view);
+    if (this.pickups) this.pickups.seed = this.seed;
+    this.pickups?.reset(this.simulationView);
   }
   runMetrics() {
     return {
@@ -249,7 +242,7 @@ class Cruise extends DrivingGame {
 
   updateRun(dt, st) {
     if (st === 'playing') this.runTime += dt;
-    this.pickups?.update(dt, this.vehicle, st === 'playing', this.view);
+    this.pickups?.update(dt, this.vehicle, st === 'playing', this.simulationView);
   }
 
   updateHud() {
@@ -263,8 +256,9 @@ class Cruise extends DrivingGame {
   }
 
   titleRecord() {
-    const d = this.settings.record('cruise.distance');
-    return d > 0 ? 'Longest drive: ' + miles(d) : '';
+    const d = this.bestRecord('longest_distance', 'cruise.distance');
+    const label = this.platform?.usesVerifiedDriving ? 'Longest verified drive' : 'Longest drive';
+    return d > 0 ? label + ': ' + miles(d) : '';
   }
 
   destroy() {
@@ -273,7 +267,8 @@ class Cruise extends DrivingGame {
   }
 
   saveRecords() {
-    if (this.vehicle && (this.state === 'playing' || this.state === 'paused')) {
+    if (!this.platform?.usesVerifiedDriving && this.vehicle &&
+        (this.state === 'playing' || this.state === 'paused')) {
       this.settings.submitRecord('cruise.distance', Math.round(this.vehicle.s));
     }
   }

@@ -1,6 +1,7 @@
 /* SettingsPanel — modal with every setting backed by SettingsManager (no placeholder controls). */
 import { h } from './dom.js';
 import { isTouchDevice, PAGE_THEMES, SiteTheme } from '../engine/SettingsManager.js';
+import { settingsSections } from './SettingsSections.js';
 
 export class SettingsPanel {
   /**
@@ -24,22 +25,25 @@ export class SettingsPanel {
       hidden: true,
     });
     const inner = h('div', { class: 'g-card g-panel-inner' });
-    inner.append(h('h2', { class: 'g-h2', text: 'Settings' }));
     const body = h('div', { class: 'g-panel-body' });
-    inner.append(body);
+    const { navigation, panels } = settingsSections(body);
     const close = h('button', {
       class: 'g-btn g-btn-primary',
       type: 'button',
       text: 'Done',
       onclick: () => this.close(),
     });
-    inner.append(h('div', { class: 'g-actions' }, close));
+    inner.append(
+      h('div', { class: 'game-settings-header' }, h('h2', { class: 'g-h2', text: 'Settings' }), close),
+      navigation,
+      body,
+    );
     this.el.append(inner);
     this.el.addEventListener('pointerdown', (e) => {
       if (e.target === this.el) this.close();
     });
     root.append(this.el);
-    this._build(body, gameFields || []);
+    this._build(panels, gameFields || []);
     this.refresh();
     this._off = this.settings.onChange(() => this.refresh());
     input.tilt.onStatus = () => this.refresh();
@@ -64,10 +68,6 @@ export class SettingsPanel {
       }
     };
     window.addEventListener('keydown', this._key, true);
-  }
-
-  _section(body, title) {
-    body.append(h('h3', { class: 'g-h3', text: title }));
   }
 
   _field(body, f) {
@@ -126,25 +126,28 @@ export class SettingsPanel {
     this.rows.push({ f, row, control, valueEl, get });
   }
 
-  _build(body, gameFields) {
-    const s = this.settings;
-    this._section(body, 'Controls');
+  _build(panels, gameFields) {
+    const { gameplay, controls, display, audio, theme } = panels;
+    gameFields.forEach((f) => this._field(f.section === 'display' ? display : gameplay, f));
+
     if (this.touch) {
-      this._field(body, {
+      this._field(controls, {
         type: 'select',
         key: 'mobileMode',
         label: 'Steering',
-        options: [['touch', 'Touch (hold left / right)'], ['tilt', 'Tilt / rotate phone']],
+        options: [['touch', 'Touch'], ['tilt', 'Tilt']],
+        hint: 'Hold the left or right side of the screen to steer in Touch mode.',
       });
     } else {
-      this._field(body, {
+      this._field(controls, {
         type: 'select',
         key: 'desktopMode',
         label: 'Steering',
-        options: [['keyboard', 'Keyboard (A/D, ←/→)'], ['mouse', 'Mouse (hold left / right half)']],
+        options: [['keyboard', 'Keyboard'], ['mouse', 'Mouse']],
+        hint: 'Use A/D or the arrow keys, or hold the left or right side with your mouse.',
       });
     }
-    this._field(body, {
+    this._field(controls, {
       type: 'range',
       key: 'sensitivity',
       label: 'Sensitivity',
@@ -153,7 +156,7 @@ export class SettingsPanel {
       step: 0.05,
       format: (v) => v.toFixed(2) + '×',
     });
-    this._field(body, { type: 'check', key: 'invert', label: 'Invert steering' });
+    this._field(controls, { type: 'check', key: 'invert', label: 'Invert steering' });
 
     // Tilt block (touch devices, tilt mode only)
     this.tiltBox = h('div', { class: 'g-tilt' });
@@ -180,8 +183,8 @@ export class SettingsPanel {
       this.tiltStatus,
       h('div', { class: 'g-actions g-actions-left' }, this.tiltEnable, this.tiltCal),
     );
-    body.append(this.tiltBox);
-    this._field(body, {
+    controls.append(this.tiltBox);
+    this._field(this.tiltBox, {
       type: 'range',
       key: 'tiltDeadzone',
       label: 'Tilt dead zone',
@@ -191,7 +194,7 @@ export class SettingsPanel {
       format: (v) => v.toFixed(1) + '°',
       tilt: true,
     });
-    this._field(body, {
+    this._field(this.tiltBox, {
       type: 'range',
       key: 'tiltRange',
       label: 'Tilt for full lock',
@@ -209,23 +212,16 @@ export class SettingsPanel {
       }),
     );
 
-    if (gameFields.length) {
-      this._section(body, 'Game');
-      gameFields.forEach((f) => this._field(body, f));
-    }
-
-    this._section(body, 'Graphics');
-    this._field(body, {
+    this._field(display, {
       type: 'select',
       key: 'graphics',
-      label: 'Quality',
+      label: 'Graphics quality',
       options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],
       hint:
         'Resolution and view distance apply instantly; anti-aliasing (High) applies after a reload.',
     });
 
-    this._section(body, 'Audio');
-    this._field(body, {
+    this._field(audio, {
       type: 'range',
       key: 'volume',
       label: 'Volume',
@@ -234,18 +230,11 @@ export class SettingsPanel {
       step: 0.05,
       format: (v) => Math.round(v * 100) + '%',
     });
-    this._field(body, { type: 'check', key: 'muted', label: 'Mute' });
+    this._field(audio, { type: 'check', key: 'muted', label: 'Mute all audio' });
 
-    this._section(body, 'Appearance');
-    this._field(body, {
-      type: 'color',
-      key: 'carColor',
-      label: 'Car color',
-      show: () => SiteTheme.pageTheme() === 'signature',
-    });
-    this._field(body, {
+    this._field(theme, {
       type: 'select',
-      label: 'Page theme',
+      label: 'Website theme',
       options: PAGE_THEMES.map((t) => [t.id, t.label]),
       get: () => SiteTheme.pageTheme(),
       set: (v) => {
@@ -256,9 +245,9 @@ export class SettingsPanel {
         this.refresh();
       },
     });
-    this._field(body, {
+    this._field(theme, {
       type: 'range',
-      label: 'Rain hue',
+      label: 'Digital Rain hue',
       min: 0,
       max: 360,
       step: 1,
@@ -276,7 +265,7 @@ export class SettingsPanel {
         this.refresh();
       },
     });
-    this._field(body, {
+    this._field(theme, {
       type: 'select',
       label: 'Light / dark',
       options: [['light', 'Light'], ['dark', 'Dark']],
@@ -289,6 +278,12 @@ export class SettingsPanel {
         this.hooks.onTheme && this.hooks.onTheme();
         this.refresh();
       },
+    });
+    this._field(theme, {
+      type: 'color',
+      key: 'carColor',
+      label: 'Car color',
+      show: () => SiteTheme.pageTheme() === 'signature',
     });
   }
 

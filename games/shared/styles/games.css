@@ -96,13 +96,6 @@
   letter-spacing: -.04em;
   color: var(--text);
 }
-.g-h3 {
-  font-size: .75rem;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  color: var(--link);
-  margin: 28px 0 10px;
-}
 .g-blurb {
   font-size: 1.02rem;
   line-height: 1.65;
@@ -209,19 +202,15 @@
   flex-direction: column;
   padding: 24px 30px;
 }
-.g-panel-inner > .g-h2 {
+.g-panel-inner .game-settings-header > .g-h2 {
   font-size: 1.6rem;
-  margin-bottom: 8px;
+  margin: 0;
 }
 .g-panel-body {
   overflow: auto;
   overscroll-behavior: contain;
   padding: 0 6px 8px;
   margin: 0 -6px;
-}
-.g-panel-inner > .g-actions {
-  flex-shrink: 0;
-  margin-bottom: 0;
 }
 .g-row {
   display: flex;
@@ -255,6 +244,7 @@
 }
 .g-range {
   width: 120px;
+  min-width: 0;
   max-width: 100%;
   accent-color: var(--accent);
   touch-action: pan-x;
