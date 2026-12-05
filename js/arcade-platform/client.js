@@ -9,6 +9,14 @@ export const client = createClient(config.url, config.publishableKey, {
     detectSessionInUrl: true,
   },
 });
+export const createRecoveryAuth = () => createClient(config.url, config.publishableKey, {
+  auth: {
+    storageKey: 'tsd.arcade.recovery',
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+  },
+}).auth;
 export async function checked(result) {
   const { data, error } = await result;
   if (error) throw error;

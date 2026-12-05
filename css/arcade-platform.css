@@ -629,10 +629,38 @@ button.ap-chip[aria-pressed="true"] {
   font-size: .9rem;
   line-height: 1.6;
 }
-.ap-profile {
+.ap-board-profile {
   margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
+  padding: clamp(.85rem, 2vw, 1.35rem);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card-surface-2);
+  min-width: 0;
+}
+.ap-board-profile-header {
+  display: grid;
+  gap: .2rem;
+  margin: .9rem 0;
+  overflow-wrap: anywhere;
+}
+.ap-board-profile .ap-board-profile-header h3,
+.ap-board-profile .ap-board-profile-header p {
+  margin: 0;
+}
+.ap-board-profile-body {
+  display: grid;
+  gap: .8rem;
+}
+.ap-board-profile-body .ap-game-progress {
+  margin: 0;
+}
+.ap-board-profile-body .ap-game-progress h4 {
+  margin: 0;
+}
+.ap-board-profile > .ap-metrics {
+  padding-bottom: .85rem;
+  margin-bottom: .8rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .ap-game-header {
