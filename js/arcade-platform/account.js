@@ -1,5 +1,5 @@
 import { captcha } from './captcha.js?v=2';
-import { callbackUrl, checked, client, invoke, player, rpc } from './client.js?v=driving-checkpoints-1';
+import { callbackUrl, checked, client, createRecoveryAuth, invoke, player, rpc } from './client.js?v=recovery-1';
 import { formatStatistic, statisticLabel, statisticDefinition } from './statistics.js?v=arcade-game-pages-1';
 const host = document.getElementById('arcade-account'),
   library = document.getElementById('arcade-library');
@@ -8,7 +8,19 @@ let user,
   mode = 'signin',
   view = 'Library',
   generation = 0,
-  recovery = new URLSearchParams(location.search).get('recovery') === '1';
+  recovery = false,
+  recoveryAuth,
+  passwordForm;
+const recoveryUrl = new URL(location.href);
+const recoveryFragment = new URLSearchParams(recoveryUrl.hash.slice(1));
+let recoveryToken = recoveryFragment.get('arcade_recovery');
+let recoveryRequested = recoveryToken !== null || recoveryUrl.searchParams.get('recovery') === '1' ||
+  recoveryFragment.get('type') === 'recovery';
+if (recoveryToken !== null) {
+  recoveryUrl.hash = '';
+  recoveryUrl.searchParams.set('recovery', '1');
+  history.replaceState(null, '', recoveryUrl);
+}
 const games = window.Arcade.getGames();
 const names = { arcade: 'Arcade', ...Object.fromEntries(games.map(({ id, title }) => [id, title])) };
 const arcadeTitle = document.title;
@@ -329,6 +341,14 @@ function profileForm(parent, initial = false) {
 }
 async function refresh() {
   const current = ++generation;
+  if (recovery || recoveryToken || recoveryAuth) {
+    if (!passwordForm?.isConnected) renderRecovery();
+    return;
+  }
+  if (recoveryRequested) {
+    recoveryProblem();
+    return;
+  }
   try {
     user = await player();
     const p = await checked(
@@ -355,28 +375,69 @@ async function refresh() {
     }
   }
 }
+function leaveRecovery() {
+  recovery = false;
+  recoveryAuth = null;
+  recoveryToken = null;
+  recoveryRequested = false;
+  history.replaceState(null, '', location.pathname);
+}
+function recoveryProblem() {
+  clearHost();
+  library.hidden = true;
+  const c = card('Password reset link unavailable');
+  c.classList.add('ap-confirmation');
+  c.append(el('p', 'This link may have expired or already been used. Request a new email to reset your password.', {
+    class: 'ap-note',
+  }));
+  button('Request a new reset link', () => {
+    leaveRecovery();
+    mode = 'reset';
+    auth();
+    host.querySelector('input[name=email]').focus();
+  }, c, { class: 'btn btn-primary' });
+  const heading = c.querySelector('h2');
+  heading.tabIndex = -1;
+  heading.focus();
+}
+function renderRecovery() {
+  clearHost();
+  library.hidden = true;
+  const c = card('Choose a new password');
+  c.classList.add('ap-confirmation');
+  c.append(el('p', 'Choose a password with at least 12 characters to secure your account.', {
+    class: 'ap-note',
+  }));
+  passwordForm = form(c, async (f) => {
+    if (recoveryToken) {
+      // I redeem the email token only when the player submits the new password.
+      const candidate = createRecoveryAuth();
+      const { data, error } = await candidate.verifyOtp({ type: 'recovery', token_hash: recoveryToken });
+      if (error?.code === 'otp_expired' || [400, 403, 422].includes(error?.status) ||
+        (!error && !data.session)) {
+        recoveryToken = null;
+        recoveryProblem();
+        return;
+      }
+      if (error) throw error;
+      recoveryToken = null;
+      recoveryAuth = candidate;
+    }
+    await checked((recoveryAuth || client.auth).updateUser({ password: f.elements.password.value }));
+    leaveRecovery();
+    mode = 'signin';
+    await refresh();
+    status('Password updated.');
+  });
+  field(passwordForm, 'New password', 'password', 'password');
+  submit(passwordForm, 'Update Password');
+  const heading = c.querySelector('h2');
+  heading.tabIndex = -1;
+  heading.focus();
+}
 function render() {
   clearHost();
   library.hidden = true;
-  if (recovery) {
-    const c = card('Choose a new password');
-    c.classList.add('ap-confirmation');
-    c.append(
-      el('p', 'Choose a password with at least 12 characters to secure your account.', {
-        class: 'ap-note',
-      }),
-    );
-    const f = form(c, async () => {
-      await checked(client.auth.updateUser({ password: f.elements.password.value }));
-      recovery = false;
-      history.replaceState(null, '', location.pathname);
-      await refresh();
-      status('Password updated.');
-    });
-    field(f, 'New password', 'password', 'password');
-    submit(f, 'Update Password');
-    return;
-  }
   if (!profile) {
     const setup = card('Choose your player name');
     setup.classList.add('ap-confirmation');
@@ -462,8 +523,9 @@ function viewButton(group, destination, label, selected, area = 'account') {
 }
 async function loadView(panel) {
   if (view === 'Profile') {
-    const [stats, ach] = await Promise.all([
-      checked(client.from('arcade_stats').select('*').eq('period_id', 'all')),
+    const [sessions, ach] = await Promise.all([
+      checked(client.from('arcade_stats').select('value').eq('period_id', 'all')
+        .eq('game_id', 'arcade').eq('stat', 'runs_started').eq('verified', true).maybeSingle()),
       checked(client.from('arcade_achievements').select('*')),
     ]);
     panel.append(
@@ -475,15 +537,8 @@ async function loadView(panel) {
       ),
     );
     metrics(panel, [
-      [
-        'Game sessions',
-        stats.find((s) => s.game_id === 'arcade' && s.stat === 'runs_started')?.value || 0,
-      ],
+      ['Game sessions', sessions?.value || 0],
       ['Achievements', ach.length],
-      [
-        'Verified holes',
-        stats.find((s) => s.game_id === 'ripagolf' && s.stat === 'holes' && s.verified)?.value || 0,
-      ],
     ]);
     panel.append(
       el(
@@ -663,11 +718,6 @@ async function statistics(panel, game) {
       const stats = await checked(query);
       if (seq !== request || !out.isConnected) return;
       out.replaceChildren();
-      for (const entry of game ? [game] : games) {
-        const group = game ? out : progressGroup(out, entry, 'stats');
-        const rows = stats.filter((row) => row.game_id === entry.id);
-        renderStatistics(group, rows, defs);
-      }
       if (!game) {
         const totals = stats.filter((row) => row.game_id === 'arcade');
         if (totals.length) {
@@ -676,6 +726,11 @@ async function statistics(panel, game) {
           renderStatistics(group, totals, defs);
           out.append(group);
         }
+      }
+      for (const entry of game ? [game] : games) {
+        const group = game ? out : progressGroup(out, entry, 'stats');
+        const rows = stats.filter((row) => row.game_id === entry.id);
+        renderStatistics(group, rows, defs);
       }
     } catch (error) {
       if (seq === request && out.isConnected) {
@@ -807,11 +862,13 @@ async function wallet(panel) {
 const chipDenominations = [
   [1000, 'gold'], [500, 'purple'], [100, 'black'], [25, 'green'], [10, 'blue'], [5, 'red'], [1, 'white'],
 ];
-function chipBreakdown(panel, value, choose) {
+function chipBreakdown(panel, wallet, choose) {
   const chips = el('ul', null, { class: 'ap-chip-grid', 'aria-label': 'Chip denominations' });
+  let legacyValue = Number(wallet.casino_chips);
   for (const [denomination, color] of chipDenominations) {
-    const count = Math.floor(value / denomination);
-    value %= denomination;
+    const count = wallet.chip_counts ? wallet.chip_counts[denomination] ?? 0
+      : Math.floor(legacyValue / denomination);
+    legacyValue %= denomination;
     const chip = el('li', null, { 'data-denomination': denomination });
     const label = '$' + format(denomination);
     const face = el(choose ? 'button' : 'strong', label, { class: 'ap-chip', 'data-color': color });
@@ -842,23 +899,29 @@ function exchangeForm(panel, wallet, info, accountId) {
   const unit = info.points_per_unit;
   const chipUnit = info.chips_per_unit;
   const enabled = Boolean(info.exchange_enabled && unit && chipUnit);
-  const chooseChip = !pending && enabled;
+  const chooseChip = !pending && enabled && Boolean(wallet.chip_counts);
   if (chooseChip) {
-    panel.append(el('p', 'Choose a chip denomination. The wallet groups your total by the largest denominations.', {
+    panel.append(el('p', 'Choose a denomination and quantity. Your wallet keeps the chips you select.', {
       class: 'ap-note',
     }));
   }
   const order = el('div', null, { class: 'ap-chip-order' });
-  chipBreakdown(panel, Number(wallet.casino_chips), chooseChip ? choose : null);
+  chipBreakdown(panel, wallet, chooseChip ? choose : null);
   panel.append(order);
 
   async function exchange(request, form) {
     try {
-      await rpc('arcade_exchange', { p_key: request.key, p_points: request.points });
+      const args = { p_key: request.key, p_points: request.points };
+      if (request.denomination !== undefined) {
+        args.p_denomination = request.denomination;
+        args.p_quantity = request.quantity;
+      }
+      await rpc('arcade_exchange', args);
     } catch (error) {
       // The database checks for an accepted receipt before rejecting a new request.
       const rejected = error.code === 'P0001' && [
         'Insufficient balance', 'Invalid exchange amount', 'Exchange is awaiting an approved rate',
+        'Idempotency key reused with different request',
       ].includes(error.message);
       if (rejected) localStorage.removeItem(storageKey);
       if (form.isConnected) {
@@ -875,10 +938,16 @@ function exchangeForm(panel, wallet, info, accountId) {
   }
   if (pending) {
     const retry = form(order, (f) => exchange(pending, f));
-    retry.append(el('p', `Check the pending exchange of ${format(pending.points)} Arcade Points.`, { class: 'ap-note' }));
+    const selection = pending.denomination === undefined ? ''
+      : ` for ${format(pending.quantity)} × $${format(pending.denomination)} chips`;
+    retry.append(el('p', `Check the pending exchange of ${format(pending.points)} Arcade Points${selection}.`, {
+      class: 'ap-note',
+    }));
     submit(retry, 'Retry Exchange');
   } else if (!enabled) {
     order.append(el('p', 'Point exchange is currently closed.', { class: 'ap-empty' }));
+  } else if (!wallet.chip_counts) {
+    order.append(el('p', 'Chip selection is updating. Refresh the wallet shortly.', { class: 'ap-note' }));
   } else if (available < unit) {
     order.append(el('p', `You need at least ${format(unit)} Arcade Points to exchange.`, { class: 'ap-note' }));
   }
@@ -906,7 +975,7 @@ function exchangeForm(panel, wallet, info, accountId) {
       if (!quantity.checkValidity() || !Number.isSafeInteger(points) || points <= 0) {
         throw new Error('Choose a chip quantity within your available balance.');
       }
-      const request = { key: crypto.randomUUID(), points };
+      const request = { key: crypto.randomUUID(), points, denomination, quantity: count };
       localStorage.setItem(storageKey, JSON.stringify(request));
       pending = request;
       await exchange(request, f);
@@ -1011,6 +1080,8 @@ async function leaderboard(panel) {
   periodLabel.hidden = periods.length <= 1;
   const title = el('h3', null, { class: 'ap-board-title' });
   const out = el('div', null, { class: 'ap-board-results' });
+  const playerPanel = el('section', null, { class: 'ap-board-profile', 'aria-label': 'Player profile' });
+  playerPanel.hidden = true;
   panel.append(gameTabs, filters, title);
   if (!profile.leaderboard_opt_in) {
     const optIn = el('div', null, { class: 'ap-actions ap-ranking-opt-in' });
@@ -1022,10 +1093,10 @@ async function leaderboard(panel) {
     }, optIn);
     panel.append(optIn);
   }
-  panel.append(out);
+  panel.append(out, playerPanel);
   const gameButtons = new Map();
   const densities = ['score_low', 'score_medium', 'score_high', 'score_extreme'];
-  let game = '', page = 0, request = 0;
+  let game = '', page = 0, request = 0, playerRequest = 0;
   const gameOrder = ['cruise', 'cutup', 'ripagolf'];
   function selectGame(id) {
     game = id;
@@ -1061,7 +1132,71 @@ async function leaderboard(panel) {
     rules.append(el('summary', 'Ranking rules'), ...text.map((line) => el('p', line, { class: 'ap-note' })));
     return rules;
   }
+  function closePlayer() {
+    playerRequest++;
+    playerPanel.hidden = true;
+    playerPanel.replaceChildren();
+    out.hidden = false;
+  }
+  async function showPlayer(row, source) {
+    const seq = ++playerRequest;
+    const own = row.user_id === user.id;
+    out.hidden = true;
+    playerPanel.hidden = false;
+    playerPanel.replaceChildren();
+    const back = button('← Back to leaderboard', () => {
+      closePlayer();
+      source.focus();
+    }, playerPanel);
+    back.focus();
+    const header = el('header', null, { class: 'ap-board-profile-header' });
+    const name = el('h3', row.username);
+    header.append(name);
+    if (own) header.append(el('p', 'Your profile', { class: 'ap-note' }));
+    playerPanel.append(header);
+    if (row.rank != null) {
+      const definition = statisticDefinition(defs, game, stat.value);
+      const grid = el('div', null, { class: 'ap-metrics' });
+      for (const [label, value] of [['Rank on this board', '#' + row.rank],
+        [statisticLabel(definition), formatStatistic(definition, row.value)]]) {
+        const cell = el('div', null, { class: 'ap-metric' });
+        cell.append(el('strong', value), el('span', label));
+        grid.append(cell);
+      }
+      playerPanel.append(grid);
+    }
+    const body = el('div', null, { class: 'ap-board-profile-body' });
+    playerPanel.append(body);
+    await loadPanel(body, async () => {
+      const player = own ? {
+        profile,
+        stats: await checked(client.from('arcade_stats').select('*').eq('period_id', 'all').eq('verified', true)),
+      } : await rpc('arcade_public_profile', { p_user: row.user_id });
+      if (seq !== playerRequest || !body.isConnected) return;
+      if (!player) {
+        body.append(el('p', 'This player keeps their profile private.', { class: 'ap-empty' }));
+        return;
+      }
+      name.textContent = player.profile.display_name || player.profile.username;
+      if (player.profile.display_name) {
+        name.after(el('p', '@' + player.profile.username, { class: 'ap-note' }));
+      }
+      const tabs = el('div', null, { class: 'ap-section-nav', role: 'group', 'aria-label': 'Player statistics by game' });
+      const statsArea = el('section', null, { class: 'ap-game-progress' });
+      body.append(tabs, statsArea);
+      const controls = new Map();
+      function selectStats(entry) {
+        for (const [id, control] of controls) control.setAttribute('aria-pressed', String(id === entry.id));
+        statsArea.replaceChildren(el('h4', entry.title));
+        renderStatistics(statsArea, player.stats.filter((stat) => stat.game_id === entry.id && stat.verified), defs);
+      }
+      const entries = window.Arcade.getGames();
+      for (const entry of entries) controls.set(entry.id, button(entry.title, () => selectStats(entry), tabs));
+      selectStats(entries.find((entry) => entry.id === game) || entries[0]);
+    });
+  }
   async function load() {
+    closePlayer();
     const seq = ++request;
     const definition = statisticDefinition(defs, game, stat.value);
     const isCutupScore = game === 'cutup' && (densities.includes(definition.stat) || definition.stat === 'score');
@@ -1084,34 +1219,19 @@ async function leaderboard(panel) {
       out.append(el('p', 'This leaderboard is currently closed.', { class: 'ap-empty' }));
       return;
     }
+    const overview = el('div', null, { class: 'ap-ranking-overview' });
+    overview.append(el('strong', data.own ? `Your rank: #${data.own.rank}` : 'Unranked'),
+      el('span', `${format(data.total)} ${data.total === 1 ? 'player' : 'players'}`));
+    const myProfile = button('View my profile', () => showPlayer({
+      ...data.own, user_id: user.id, username: profile.username,
+    }, myProfile), overview);
+    out.append(overview);
     if (data.total === 0) {
       out.append(el('p', 'No qualifying scores for this period yet.', { class: 'ap-empty' }));
     } else {
-      const overview = el('div', null, { class: 'ap-ranking-overview', role: 'status' });
-      overview.append(el('strong', data.own ? `Your rank: #${data.own.rank}` : 'Unranked'),
-        el('span', `${format(data.total)} ${data.total === 1 ? 'player' : 'players'}`));
-      out.append(overview);
       table(out, ['Rank', 'Player', isCutupScore ? 'Score' : 'Result'], data.rows.map((row) => {
         const control = el('button', row.username, { type: 'button' });
-        control.onclick = async () => {
-          try {
-            const player = await rpc('arcade_public_profile', { p_user: row.user_id });
-            if (seq !== request || !out.isConnected) return;
-            const preview = el('div', null, { class: 'ap-profile', role: 'status' });
-            if (!player) preview.textContent = 'This player keeps their profile private.';
-            else {
-              preview.append(el('h3', player.profile.username));
-              table(preview, ['Game', 'Statistic', 'Value'], player.stats.map((value) => {
-                const stat = statisticDefinition(defs, value.game_id, value.stat);
-                return [names[value.game_id], statisticLabel(stat), formatStatistic(stat, value.value)];
-              }));
-            }
-            out.querySelector('.ap-profile')?.remove();
-            out.append(preview);
-          } catch (error) {
-            if (seq === request && out.isConnected) status(error.message, true);
-          }
-        };
+        control.onclick = () => showPlayer(row, control);
         return [row.rank, control, formatStatistic(definition, row.value)];
       }));
       if (page > 0 || (page + 1) * 25 < data.total) {
@@ -1128,6 +1248,7 @@ async function leaderboard(panel) {
   await selectGame(gameButtons.keys().next().value);
 }
 client.auth.onAuthStateChange((event, session) => {
+  if (event === 'INITIAL_SESSION') return;
   if (event === 'SIGNED_IN' && user?.id === session?.user.id) return;
   if (event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') return;
   if (event === 'PASSWORD_RECOVERY') recovery = true;
