@@ -12,7 +12,7 @@ export function addPine(b, x, y, z, s, rng, p, autumn = 0) {
   const tiers = [[2.3, 3.3, 1.2], [1.8, 3.0, 3.1], [1.2, 2.6, 4.9]];
   tiers.forEach(([r, hgt, off], i) => {
     const low = shade(base, 0.78 + i * 0.12).clone(), top = shade(base, 1.0 + i * 0.1).clone();
-    b.cyl(x, y + off * s, z, r * s, 0.05 * s, hgt * s, 6, low, top);
+    b.cyl(x, y + off * s, z, r * s, 0.05 * s, hgt * s, 6, low, p.page === 'christmas' ? p.grassA : top);
   });
 }
 
@@ -56,7 +56,7 @@ export function addCactus(b, x, y, z, s, p) {
 
 export function addHouse(b, x, y, z, yaw, p, rng) {
   const wall = new THREE.Color().setHSL(0.08 + rng() * 0.06, 0.25, p.night ? 0.2 : 0.7);
-  const roof = p.trunk.clone().lerp(color(0x7a2f2a), 0.7);
+  const roof = p.page === 'christmas' ? p.grassA : p.trunk.clone().lerp(color(0x7a2f2a), 0.7);
   b.box(x, y + 1.6, z, 7, 3.2, 5.2, yaw, wall);
   b.cyl(x, y + 3.2, z, 5.6, 0.1, 2.0, 4, roof, roof, { rot: yaw + Math.PI / 4 });
   b.box(

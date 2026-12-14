@@ -1,7 +1,7 @@
 import { h } from '../shared/ui/dom.js';
 import { settingsSections } from '../shared/ui/SettingsSections.js';
 import { CLUBS, PREDICTIONS, predictions, yards } from './rules.js?v=20261026-touch-9';
-import { PAGE_THEMES } from './ThemeAdapter.js?v=20261026-touch-9';
+import { PAGE_THEMES } from './ThemeAdapter.js?v=0.9.12';
 export function wordmark() {
   const mark = h('span', { class: 'rg-brandmark', 'aria-hidden': 'true' });
   mark.innerHTML =

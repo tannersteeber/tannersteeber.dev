@@ -1,6 +1,6 @@
 import { captcha } from './captcha.js?v=2';
 import { callbackUrl, checked, client, createRecoveryAuth, invoke, player, rpc } from './client.js?v=recovery-1';
-import { formatStatistic, statisticLabel, statisticDefinition } from './statistics.js?v=arcade-game-pages-1';
+import { formatStatistic, statisticLabel, statisticDefinition } from './statistics.js?v=0.9.12';
 const host = document.getElementById('arcade-account'),
   library = document.getElementById('arcade-library');
 let user,
@@ -888,6 +888,9 @@ function chipBreakdown(panel, wallet, choose) {
   }
   panel.append(chips);
 }
+function pointLabel(amount) {
+  return format(amount) + (amount === 1 ? ' Arcade Point' : ' Arcade Points');
+}
 function exchangeForm(panel, wallet, info, accountId) {
   panel.append(el('h3', 'Exchange Arcade Points'));
   const storageKey = 'tsd.arcade.exchange.' + accountId;
@@ -901,7 +904,8 @@ function exchangeForm(panel, wallet, info, accountId) {
   const enabled = Boolean(info.exchange_enabled && unit && chipUnit);
   const chooseChip = !pending && enabled && Boolean(wallet.chip_counts);
   if (chooseChip) {
-    panel.append(el('p', 'Choose a denomination and quantity. Your wallet keeps the chips you select.', {
+    panel.append(el('p', pointLabel(unit) + ' = $' + format(chipUnit) +
+      ' in virtual chips. Choose a denomination and quantity. Your wallet keeps the chips you select.', {
       class: 'ap-note',
     }));
   }
@@ -926,7 +930,10 @@ function exchangeForm(panel, wallet, info, accountId) {
       if (rejected) localStorage.removeItem(storageKey);
       if (form.isConnected) {
         render();
-        status(rejected ? error.message : 'The exchange could not be confirmed. Retry to check the same exchange.', true);
+        const message = error.message === 'Invalid exchange amount'
+          ? 'This quote is no longer valid. Check the current rate and choose your chips again.'
+          : error.message;
+        status(rejected ? message : 'The exchange could not be confirmed. Retry to check the same exchange.', true);
       }
       return;
     }
@@ -940,7 +947,7 @@ function exchangeForm(panel, wallet, info, accountId) {
     const retry = form(order, (f) => exchange(pending, f));
     const selection = pending.denomination === undefined ? ''
       : ` for ${format(pending.quantity)} × $${format(pending.denomination)} chips`;
-    retry.append(el('p', `Check the pending exchange of ${format(pending.points)} Arcade Points${selection}.`, {
+    retry.append(el('p', `Check the pending exchange of ${pointLabel(pending.points)}${selection}.`, {
       class: 'ap-note',
     }));
     submit(retry, 'Retry Exchange');
@@ -949,7 +956,7 @@ function exchangeForm(panel, wallet, info, accountId) {
   } else if (!wallet.chip_counts) {
     order.append(el('p', 'Chip selection is updating. Refresh the wallet shortly.', { class: 'ap-note' }));
   } else if (available < unit) {
-    order.append(el('p', `You need at least ${format(unit)} Arcade Points to exchange.`, { class: 'ap-note' }));
+    order.append(el('p', `You need at least ${pointLabel(unit)} to exchange.`, { class: 'ap-note' }));
   }
 
   function choose(denomination) {
@@ -963,7 +970,7 @@ function exchangeForm(panel, wallet, info, accountId) {
     const maximum = Math.floor(available / cost) * minimum;
     const label = '$' + format(denomination);
     if (maximum < minimum) {
-      order.append(el('p', `You need ${format(cost)} Arcade Points for ${format(minimum)} × ${label}.`, {
+      order.append(el('p', `You need ${pointLabel(cost)} for ${format(minimum)} × ${label}.`, {
         class: 'ap-note', role: 'status',
       }));
       return;
@@ -990,7 +997,7 @@ function exchangeForm(panel, wallet, info, accountId) {
     function preview() {
       const count = Number(quantity.value);
       quote.textContent = quantity.validity.valid
-        ? `${format(count)} × ${label} costs ${format(count / minimum * cost)} Arcade Points.`
+        ? `${format(count)} × ${label} costs ${pointLabel(count / minimum * cost)}.`
         : `Choose up to ${format(maximum)} chips within your available balance.`;
     }
     quantity.addEventListener('input', preview);
@@ -1097,7 +1104,7 @@ async function leaderboard(panel) {
   const gameButtons = new Map();
   const densities = ['score_low', 'score_medium', 'score_high', 'score_extreme'];
   let game = '', page = 0, request = 0, playerRequest = 0;
-  const gameOrder = ['cruise', 'cutup', 'ripagolf'];
+  const gameOrder = ['cruise', 'cutup', 'ripagolf', 'frostline'];
   function selectGame(id) {
     game = id;
     for (const [entry, control] of gameButtons) control.setAttribute('aria-pressed', String(entry === id));
@@ -1126,6 +1133,9 @@ async function leaderboard(panel) {
       'Only opted-in players with verified results appear. Equal results share a rank.',
       'Weekly ranks begin on Monday at 00:00 UTC.',
     ];
+    if (definition.game_id === 'frostline') {
+      text.unshift('Northstar v1 finishes only. Fastest full Time Trial or highest banked Trick Attack score wins. Ties display in order of achievement.');
+    }
     if (definition.game_id === 'cutup' && densities.includes(definition.stat)) {
       text.unshift('Finish a run at one traffic difficulty to rank. Runs that switch difficulty still count in your personal stats.');
     }

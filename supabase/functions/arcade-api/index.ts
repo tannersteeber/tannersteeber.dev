@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { GOLF_VERSION, DRIVING_VERSION, DrivingSimulation, drivingSettings, initialDrivingPointTrial, validateGameplay } from './game-validators.js';
+import { FROSTLINE_VERSION, initialFrostline, GOLF_VERSION, DRIVING_VERSION, DrivingSimulation, drivingSettings, initialDrivingPointTrial, validateGameplay } from './game-validators.js';
 const canonical = (x: unknown): string =>
   JSON.stringify(
     x,
@@ -81,11 +81,11 @@ export async function handle(
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return json({ error: 'Invalid request' }, 400, headers);
     }
-    if (!['driving', 'driving-start'].includes(body.action) && size > 8192) {
+    if (!['driving', 'frostline'].includes(body.action) && size > 8192) {
       return json({ error: 'Request too large' }, 413, headers);
     }
     const admin = dependencies.createClient(url, secret, { auth: { persistSession: false } });
-    if (body.action === 'driving' || body.action === 'driving-start') {
+    if (['driving', 'driving-start', 'frostline', 'frostline-start'].includes(body.action)) {
       const claims = JSON.parse(
         atob(authorization.slice(7).split('.')[1].replace(/-/g, '+').replace(/_/g, '/')),
       );
@@ -131,7 +131,7 @@ export async function handle(
     ).eq('session_id', session.id).eq('request_key', body.key).maybeSingle();
     if (previousError) throw previousError;
     if (previous) {
-      if (canonical(previous.request) !== canonical(request)) {
+      if (canonical(previous.request) !== canonical(request) || previous.response.revision !== Number(body.revision) + 1) {
         return json({ error: 'Request key already used' }, 409, headers);
       }
       return json(previous.response, 200, headers);
@@ -186,13 +186,27 @@ export async function handle(
 }
 type DatabaseClient = SupabaseClient;
 type DrivingBody = {
-  action: string; game?: string; key?: string; settings?: Record<string, unknown>; replace?: boolean;
+  action: string; game?: string; key?: string; settings?: Record<string, unknown>; replace?: boolean; previous?: string;
   session?: string; revision?: number; operation?: string; sequence?: number; frames?: unknown[];
 };
 async function handleDriving(
   body: DrivingBody, caller: DatabaseClient, admin: DatabaseClient,
   userId: string, authSession: string, headers: Record<string, string>, pointTrialEnabled: boolean,
 ) {
+  if (body.action === 'frostline-start') {
+    const mode = body.settings?.mode;
+    if (Object.keys(body).some((k) => !['action','game','key','settings','previous'].includes(k)) ||
+      body.game !== 'frostline' || !isUuid(body.key) || (body.previous !== undefined && !isUuid(body.previous)) ||
+      (mode !== 'time' && mode !== 'trick') || Object.keys(body.settings || {}).length !== 1) {
+      return json({ error: 'Invalid Frostline start' }, 400, headers);
+    }
+    const { data: session, error } = await admin.rpc('arcade_frostline_open', {
+      p_user: userId, p_auth_session: authSession, p_key: body.key, p_mode: mode,
+      p_previous: body.previous ?? null, p_state: initialFrostline(mode),
+    });
+    if (error) return drivingError(error, headers);
+    return json({ session }, 200, headers);
+  }
   if (body.action === 'driving-start') {
     if (Object.keys(body).some((k) => !['action', 'game', 'key', 'settings', 'replace'].includes(k)) ||
       !['cruise', 'cutup'].includes(body.game || '') || !isUuid(body.key) ||
@@ -224,14 +238,16 @@ async function handleDriving(
   }
   const { data: session, error: sessionError } = await admin.from('arcade_sessions').select('*')
     .eq('id', body.session).eq('user_id', userId).single();
-  if (sessionError || !session || !['cruise', 'cutup'].includes(session.game_id) ||
-    session.validator_version !== DRIVING_VERSION) return json({ error: 'Run unavailable' }, 404, headers);
+  const alpine = body.action === 'frostline';
+  if (sessionError || !session || (alpine
+    ? session.game_id !== 'frostline' || session.validator_version !== FROSTLINE_VERSION
+    : !['cruise', 'cutup'].includes(session.game_id) || session.validator_version !== DRIVING_VERSION)) return json({ error: 'Run unavailable' }, 404, headers);
   const request = { operation: body.operation, sequence: body.sequence, frames: body.frames };
   const { data: previous, error: previousError } = await admin.from('arcade_events')
     .select('request,response').eq('session_id', session.id).eq('request_key', body.key).maybeSingle();
   if (previousError) throw previousError;
   if (previous) {
-    if (canonical(previous.request) !== canonical(request)) {
+    if (canonical(previous.request) !== canonical(request) || previous.response.revision !== Number(body.revision) + 1) {
       return json({ error: 'Request key already used' }, 409, headers);
     }
     return json(previous.response, 200, headers);
@@ -241,9 +257,9 @@ async function handleDriving(
     return json({ error: 'Run changed or expired. Reload accepted progress.' }, 409, headers);
   }
   const { data: game, error: gameError } = await admin.from('arcade_games')
-    .select('enabled,replay_enabled').eq('id', session.game_id).single();
+    .select('enabled,replay_enabled,competitive_enabled').eq('id', session.game_id).single();
   if (gameError || !game?.enabled || !game.replay_enabled) {
-    return json({ error: 'Driving replay is not enabled' }, 403, headers);
+    return json({ error: 'Replay is not enabled' }, 403, headers);
   }
   const { error: limitError } = await admin.rpc('arcade_request_limit', { p_user: userId });
   if (limitError) return json({ error: 'Too many requests. Try again shortly.' }, 429, headers);
@@ -254,8 +270,8 @@ async function handleDriving(
   const response = { state: result.state, revision: session.revision + 1,
     totals: result.totals, metrics: result.metrics, finished: result.finished,
     finishReason: result.finishReason, paused: body.operation === 'pause' && !result.finished,
-    verification: result.verification, rewardsEnabled: false, rankingsEnabled: false };
-  const { data, error } = await admin.rpc('arcade_driving_commit', {
+    verification: result.verification, rewardsEnabled: false, rankingsEnabled: alpine && game.competitive_enabled === true };
+  const { data, error } = await admin.rpc(alpine ? 'arcade_frostline_commit' : 'arcade_driving_commit', {
     p_user: userId, p_auth_session: authSession, p_session: session.id, p_revision: body.revision,
     p_key: body.key, p_request: request, p_state: result.state, p_metrics: result.metrics,
     p_response: response, p_finished: result.finished, p_seconds: result.acceptedSeconds,
@@ -264,15 +280,15 @@ async function handleDriving(
   return json(data, 200, headers);
 }
 function drivingError(error: { code?: string; message?: string }, headers: Record<string, string>) {
-  const message = error.message || 'Could not save driving progress';
+  const message = error.message || 'Could not save replay progress';
   if (/Too many requests/.test(message)) return json({ error: 'Too many requests. Try again shortly.' }, 429, headers);
   if (error.code === '42501') return json({ error: 'Session expired. Sign in again.' }, 401, headers);
   if (error.code === '40001') return json({ error: message }, 409, headers);
-  if (/not enabled/.test(message)) return json({ error: 'Driving replay is not enabled' }, 403, headers);
+  if (/not enabled|Frostline replay is unavailable/.test(message)) return json({ error: 'Replay is not enabled' }, 403, headers);
   if (error.code === 'P0001') {
-    return json({ error: 'Driving evidence was rejected. Reload accepted progress.' }, 400, headers);
+    return json({ error: 'Replay evidence was rejected. Reload accepted progress.' }, 400, headers);
   }
-  return json({ error: 'Could not save driving progress. Retry the same checkpoint.' }, 503, headers);
+  return json({ error: 'Could not save replay progress. Retry the same checkpoint.' }, 503, headers);
 }
 function isUuid(value: unknown) {
   return typeof value === 'string' &&

@@ -151,6 +151,7 @@ export const PAGE_THEMES = [
   { id: 'signature', label: 'Signature' },
   { id: 'retro', label: 'Retro' },
   { id: 'rain', label: 'Digital Rain' },
+  { id: 'christmas', label: 'Christmas' },
 ];
 
 export const SiteTheme = {

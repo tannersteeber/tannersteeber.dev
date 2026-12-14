@@ -5,6 +5,25 @@
   - header scrolled state via requestAnimationFrame
 ------------------------------------------------------------------------ */
 
+const PAGE_THEMES = [
+  { id: 'signature', label: 'Signature' },
+  { id: 'retro', label: 'Retro' },
+  { id: 'rain', label: 'Digital Rain' },
+  { id: 'christmas', label: 'Christmas' },
+];
+const PAGE_THEME_KEY = 'page-theme';
+
+// Restore my saved palette before the browser paints the header and page content.
+try {
+  const page = localStorage.getItem(PAGE_THEME_KEY);
+  if (page !== 'signature' && PAGE_THEMES.some((theme) => theme.id === page)) {
+    document.documentElement.dataset.pageTheme = page;
+  }
+  if (localStorage.getItem('site-theme') === 'dark') {
+    document.documentElement.classList.add('theme-dark');
+  }
+} catch { /* Storage may be unavailable. */ }
+
 document.addEventListener('DOMContentLoaded', () => {
   'use strict';
 
@@ -167,16 +186,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }, true);
   })();
 
-  /* ------------------ Page themes (Signature default, Retro, Digital Rain) ------------------ */
-  const PAGE_THEMES = [
-    { id: 'signature', label: 'Signature' },
-    { id: 'retro', label: 'Retro' },
-    { id: 'rain', label: 'Digital Rain' },
-  ];
-  const PAGE_THEME_KEY = 'page-theme';
-  let rainTimer = null, rainCanvas = null;
+  /* ------------------ Page themes ------------------ */
+  let rainTimer = null, rainCanvas = null, resizeRain = null;
 
   function stopRain() {
+    if (resizeRain) {
+      window.removeEventListener('resize', resizeRain);
+      resizeRain = null;
+    }
     if (rainTimer) {
       clearInterval(rainTimer);
       rainTimer = null;
@@ -197,14 +214,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const ctx = rainCanvas.getContext('2d');
     const size = 16;
     let cols = 0, drops = [];
-    const resize = () => {
+    resizeRain = () => {
       rainCanvas.width = window.innerWidth;
       rainCanvas.height = window.innerHeight;
       cols = Math.ceil(rainCanvas.width / size);
       drops = Array.from({ length: cols }, () => Math.random() * -40);
     };
-    resize();
-    window.addEventListener('resize', resize);
+    resizeRain();
+    window.addEventListener('resize', resizeRain);
     const step = () => {
       if (document.hidden) return;
       const h = root.style.getPropertyValue('--rain-h') || 144;
@@ -266,6 +283,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
         applyPageTheme(t.id);
+        placePopup(window.innerWidth < 900 ? mobileToggle : headerToggles[0]);
       });
       group.appendChild(b);
     });

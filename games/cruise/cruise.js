@@ -3,10 +3,10 @@ import { ROAD_RULES, cruiseControls, VEHICLE_EXTRAS } from '../shared/simulation
 import { miles, mph } from '../shared/engine/Units.js';
 /* Cruise — endless, relaxing drive along winding procedural backroads. */
 import * as THREE from '../vendor/three.module.js';
-import { DrivingGame } from '../shared/engine/DrivingGame.js?v=0.9.11';
+import { DrivingGame } from '../shared/engine/DrivingGame.js?v=0.9.12';
 import { RoadGenerator, smoothstep } from '../shared/engine/RoadGenerator.js?v=driving-replay-1';
 import { color } from '../shared/engine/MeshBuilder.js';
-import { addBush, addHouse, addPine, addRock, addRound } from '../shared/engine/Scenery.js';
+import { addBush, addHouse, addPine, addRock, addRound } from '../shared/engine/Scenery.js?v=0.9.12';
 
 const HALF = 3.4; // half road width (two 3.4 m lanes)
 const SHOULDER = 5.2; // outer edge of the gravel shoulder

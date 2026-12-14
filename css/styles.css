@@ -1548,9 +1548,6 @@ details > summary::-webkit-details-marker {
   .popup-menu {
     right: 18px;
   }
-  .popup-inner {
-    width: 260px;
-  }
 }
 
 /* ---------- Responsive: tablet ---------- */
@@ -1732,30 +1729,29 @@ details > summary::-webkit-details-marker {
 
 /* ==========================================================================
    11. Page themes
-   Default ("Signature") has no attribute. Retro and Digital Rain are set with
-   :root[data-page-theme="retro" | "rain"] and always use their own dark palette.
-   `:root[data-page-theme] ...` targets rules shared by both.
+   Signature uses the system or saved light/dark mode. Other themes have their own palettes.
    ========================================================================== */
 
 /* Theme picker inside the popup (injected by main.js) */
 .popup-pagethemes {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(2,minmax(0,1fr));
   gap: .5rem;
 }
 .popup-pagethemes button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: .2rem;
   width: 100%;
   min-height: 44px;
-  padding: .5rem .9rem;
+  padding: .5rem;
   border-radius: 14px;
   cursor: pointer;
   font: inherit;
-  font-size: .72rem;
+  font-size: .69rem;
   font-weight: 800;
-  letter-spacing: .08em;
+  letter-spacing: .05em;
   text-transform: uppercase;
   color: var(--text);
   background: var(--hover-bg);
@@ -1780,84 +1776,85 @@ details > summary::-webkit-details-marker {
 }
 
 /* ---------- Shared by Retro and Digital Rain ---------- */
-:root[data-page-theme] {
+:root:is([data-page-theme="retro"],[data-page-theme="rain"]) {
   --radius: 2px;
   --radius-sm: 2px;
   --font: ui-monospace,'SF Mono',Menlo,Consolas,'Courier New',monospace;
   --font-display: var(--font);
   color-scheme: dark;
-}
-:root[data-page-theme] body {
-  background: transparent;
-}
-:root[data-page-theme] h1,
-:root[data-page-theme] h2,
-:root[data-page-theme] h3 {
-  letter-spacing: .04em;
-}
-:root[data-page-theme] .project-card,
-:root[data-page-theme] .project,
-:root[data-page-theme] .feature-card,
-:root[data-page-theme] #skills,
-:root[data-page-theme] .about-panel,
-:root[data-page-theme] .about-callout,
-:root[data-page-theme] .mini-card,
-:root[data-page-theme] .page-resume .resume-doc,
-:root[data-page-theme] .popup-inner,
-:root[data-page-theme] .project-empty {
-  border-radius: 3px;
-}
-:root[data-page-theme] .btn,
-:root[data-page-theme] .skills-list li,
-:root[data-page-theme] .meta,
-:root[data-page-theme] .status-badge,
-:root[data-page-theme] .subtitle,
-:root[data-page-theme] .filter-tabs,
-:root[data-page-theme] .filter-types,
-:root[data-page-theme] .filter-tab,
-:root[data-page-theme] .filter-chip,
-:root[data-page-theme] .popup-nav a,
-:root[data-page-theme] .popup-pagethemes button,
-:root[data-page-theme] .nav a,
-:root[data-page-theme] .feature-card h4,
-:root[data-page-theme] .feature-card::after,
-:root[data-page-theme] .thumb {
-  border-radius: 2px;
-}
-:root[data-page-theme] .nav-toggle,
-:root[data-page-theme] .mobile-nav-toggle,
-:root[data-page-theme] .back-to-top {
-  border-radius: 3px;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-:root[data-page-theme] .site-header {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-:root[data-page-theme] .project-card:hover {
-  transform: none;
-}
-:root[data-page-theme] .popup-nav a::after {
-  content: '';
-}
-:root[data-page-theme] .popup-nav a:hover::before,
-:root[data-page-theme] .popup-nav a.active::before {
-  content: '> ';
-  margin-right: .5rem;
-}
-:root[data-page-theme] .popup-nav a {
-  justify-content: flex-start;
-}
-:root[data-page-theme] .popup-nav::before {
-  content: 'MENU';
-}
-:root[data-page-theme] .project-card h3,
-:root[data-page-theme] .feature-card h3 {
-  text-transform: uppercase;
-}
-:root[data-page-theme] .cta {
-  justify-content: center;
+
+  & body {
+    background: transparent;
+  }
+  & h1,
+  & h2,
+  & h3 {
+    letter-spacing: .04em;
+  }
+  & .project-card,
+  & .project,
+  & .feature-card,
+  & #skills,
+  & .about-panel,
+  & .about-callout,
+  & .mini-card,
+  & .page-resume .resume-doc,
+  & .popup-inner,
+  & .project-empty {
+    border-radius: 3px;
+  }
+  & .btn,
+  & .skills-list li,
+  & .meta,
+  & .status-badge,
+  & .subtitle,
+  & .filter-tabs,
+  & .filter-types,
+  & .filter-tab,
+  & .filter-chip,
+  & .popup-nav a,
+  & .popup-pagethemes button,
+  & .nav a,
+  & .feature-card h4,
+  & .feature-card::after,
+  & .thumb {
+    border-radius: 2px;
+  }
+  & .nav-toggle,
+  & .mobile-nav-toggle,
+  & .back-to-top {
+    border-radius: 3px;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  & .site-header {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  & .project-card:hover {
+    transform: none;
+  }
+  & .popup-nav a::after {
+    content: '';
+  }
+  & .popup-nav a:hover::before,
+  & .popup-nav a.active::before {
+    content: '> ';
+    margin-right: .5rem;
+  }
+  & .popup-nav a {
+    justify-content: flex-start;
+  }
+  & .popup-nav::before {
+    content: 'MENU';
+  }
+  & .project-card h3,
+  & .feature-card h3 {
+    text-transform: uppercase;
+  }
+  & .cta {
+    justify-content: center;
+  }
 }
 
 /* ---------- Retro ---------- */
@@ -2344,6 +2341,214 @@ details > summary::-webkit-details-marker {
 }
 :root[data-page-theme="rain"] .site-footer {
   border-top: 1px solid var(--border-strong);
+}
+
+/* ---------- Christmas ---------- */
+:root[data-page-theme="christmas"] {
+  color-scheme: dark;
+  --bg: #041c19;
+  --bg-glow: none;
+  --card-surface: #0e332df7;
+  --card-surface-2: #07241ff7;
+  --text: #fff7e6;
+  --muted: #e3e9da;
+  --muted2: #b7ccbe;
+  --accent: #f5cb80;
+  --accent-2: #ffe4ad;
+  --accent-glow: #f5cb8026;
+  --on-accent: #10271e;
+  --bone: #b99a5b;
+  --bone-soft: #efc16a14;
+  --link: #ffdb98;
+  --link-hover: #fff5d8;
+  --border: #e6c58545;
+  --border-strong: #e6c58588;
+  --frost: #0a302af5;
+  --hover-bg: #85b3991c;
+  --hover-bg-strong: #85b39935;
+  --header-frost: #04201df5;
+  --footer-bg: #031613;
+  --thumb-bg: #05201c;
+  --shadow: 0 8px 28px #0003;
+  --shadow-lg: 0 20px 52px #0006;
+  --font-display: Georgia, 'Times New Roman', serif;
+  --christmas-scene: url('../assets/christmas.jpg');
+  --cranberry: linear-gradient(165deg,#b62d3c,#8e152a);
+  --golf-success: #88dfad;
+  --golf-failure: #ff9e9e;
+}
+:root[data-page-theme="christmas"] .site-header {
+  border-bottom-color: var(--border);
+}
+:root[data-page-theme="christmas"] .brand {
+  color: var(--accent-2);
+  letter-spacing: .035em;
+}
+:root[data-page-theme="christmas"] .brand::before {
+  content: '❄︎' / '';
+  width: auto;
+  height: auto;
+  font: 1.55rem/1 Georgia,serif;
+  background: none;
+  transform: none;
+  color: var(--accent);
+}
+:root[data-page-theme="christmas"] :is(.nav a.active,.popup-nav a.active,
+  .popup-pagethemes button[aria-pressed="true"],.btn-primary,.g-btn-primary,.rg-primary) {
+  background: var(--cranberry);
+  color: var(--text);
+  border-color: #e4ad73a8;
+  box-shadow: inset 0 0 0 1px #ffdc992e,0 4px 14px #0002;
+}
+:root[data-page-theme="christmas"] :is(.popup-nav a.active,.g-btn-primary,.rg-primary)::after {
+  color: var(--text);
+}
+:root[data-page-theme="christmas"] :is(.btn-primary,.g-btn-primary,.rg-primary):hover {
+  filter: brightness(1.14);
+}
+:root[data-page-theme="christmas"] :is(.nav-toggle,.mobile-nav-toggle,.popup-settings h4,
+  .popup-nav::before,.feature-card h4,.g-title-wordmark h1,.rg-wordmark h1) {
+  color: var(--accent-2);
+}
+:root[data-page-theme="christmas"] .project-card::before {
+  background: linear-gradient(90deg,#bc3041 35%,var(--accent) 35% 65%,#4e9c77 65%);
+}
+:root[data-page-theme="christmas"] .hero--large {
+  padding: 0;
+}
+:root[data-page-theme="christmas"] .hero-inner {
+  max-width: none;
+  padding: 0;
+  gap: 1.5rem;
+}
+:root[data-page-theme="christmas"] .hero-content {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  min-height: clamp(580px,50vw,870px);
+  padding: 4rem 15% 8rem;
+  background: linear-gradient(transparent 92%,var(--bg)),var(--bg) var(--christmas-scene) center bottom / 100% 100% no-repeat;
+}
+:root[data-page-theme="christmas"] .hero-side {
+  width: min(calc(100% - 4rem),calc(var(--max) - 4rem));
+  margin-inline: auto;
+}
+:root[data-page-theme="christmas"] .feature-card {
+  overflow-wrap: anywhere;
+}
+:root[data-page-theme="christmas"] #skills {
+  width: min(calc(100% - 2rem),calc(var(--max) - 4rem));
+  margin-inline: auto;
+}
+:root[data-page-theme="christmas"] .hero-card {
+  width: min(100%,780px);
+  min-width: 0;
+  text-shadow: 0 2px 10px #00100f;
+}
+:root[data-page-theme="christmas"] .signature-img {
+  width: 92%;
+  background: linear-gradient(165deg,#ffedb9 24%,#f1bf6b 49%,#ffebba 68%,#dda44c);
+}
+:root[data-page-theme="christmas"] .subtitle {
+  margin-top: 1.3rem;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent-2);
+  text-wrap: balance;
+}
+:root[data-page-theme="christmas"] .hero-card .lead {
+  text-wrap: balance;
+}
+:root[data-page-theme="christmas"] .cta {
+  text-shadow: none;
+}
+:root[data-page-theme="christmas"] main.container::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#02191680,#021916b5),var(--christmas-scene) center / 100% 100% no-repeat;
+}
+:root[data-page-theme="christmas"] body:not([data-game]) {
+  isolation: isolate;
+}
+:root[data-page-theme="christmas"] :is(.filter-tabs,.filter-types,.mini-card) {
+  background: var(--card-surface-2);
+}
+@media (max-width:760px), (orientation:portrait) {
+  :root[data-page-theme="christmas"] {
+    --christmas-scene: url('../assets/christmas-portrait.jpg');
+  }
+  :root[data-page-theme="christmas"] .hero-content {
+    min-height: clamp(590px,135vw,820px);
+    padding: 4rem 9% clamp(9rem,33vw,13rem);
+  }
+  :root[data-page-theme="christmas"] .signature-img {
+    width: 100%;
+  }
+  :root[data-page-theme="christmas"] .hero-side {
+    width: calc(100% - 2rem);
+  }
+  :root[data-page-theme="christmas"] .subtitle {
+    font-size: .7rem;
+    line-height: 1.75;
+  }
+  :root[data-page-theme="christmas"] .hero-card .lead {
+    font-size: 1rem;
+  }
+  :root[data-page-theme="christmas"] .hero-card .cta {
+    gap: .65rem;
+  }
+}
+@media (max-width:600px) {
+  :root[data-page-theme="christmas"] .feature-card {
+    grid-template-areas: "tag arrow" "title title" "meta meta" "desc desc";
+    grid-template-columns: minmax(0,1fr) auto;
+  }
+  :root[data-page-theme="christmas"] .brand {
+    font-size: clamp(.84rem,4.25vw,1.05rem);
+  }
+  :root[data-page-theme="christmas"] .rg-wordmark h1 {
+    font-size: min(12vw,3rem);
+  }
+}
+
+/* Keep the drifting snow behind text, cards and game controls. */
+@media (prefers-reduced-motion:no-preference) {
+  :root[data-page-theme="christmas"] .hero-content::after,
+  :root[data-page-theme="christmas"] main.container::after,
+  :root[data-page-theme="christmas"] #game-root::after {
+    content: '';
+    position: fixed;
+    inset: -360px -48px 0 0;
+    pointer-events: none;
+    background-image:
+      radial-gradient(circle at 15% 8%,#fff9 1px,transparent 2px),
+      radial-gradient(circle at 72% 33%,#fff7 1px,transparent 1.8px),
+      radial-gradient(circle at 43% 53%,#fff6 1.5px,transparent 2.5px),
+      radial-gradient(circle at 95% 74%,#fffc .8px,transparent 1.6px),
+      radial-gradient(circle at 25% 88%,#fff9 1px,transparent 2px);
+    background-size: 288px 360px;
+    animation: snowfall 14s linear infinite;
+    opacity: .65;
+  }
+  :root[data-page-theme="christmas"] main.container::after {
+    z-index: -1;
+  }
+  :root[data-page-theme="christmas"] .hero-content::after {
+    position: absolute;
+    z-index: -1;
+  }
+  :root[data-page-theme="christmas"] #game-root::after {
+    opacity: .45;
+  }
+}
+@keyframes snowfall {
+  50% { transform: translate(-36px,180px); }
+  to { transform: translate(0,360px); }
 }
 
 /* colour slider (Digital Rain only) */

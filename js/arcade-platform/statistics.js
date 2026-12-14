@@ -1,5 +1,5 @@
 import { miles } from '../../games/shared/engine/Units.js';
-const drivingDistance = (definition) => ['cruise', 'cutup'].includes(definition.game_id) &&
+const drivingDistance = (definition) => ['cruise', 'cutup', 'frostline'].includes(definition.game_id) &&
   (definition.unit === 'distance' || ['distance', 'longest_distance'].includes(definition.stat));
 const duration = (definition) =>
   definition.unit === 'seconds' || ['seconds', 'verified_seconds', 'longest_seconds'].includes(definition.stat);
@@ -15,6 +15,8 @@ export function formatStatistic(definition, value) {
   const number = Number(value);
   if (!Number.isFinite(number)) return '—';
   if (drivingDistance(definition)) return miles(number);
+  if (definition.stat === 'alpine_time_v1') return number.toFixed(2) + 's';
+  if (definition.game_id === 'frostline' && definition.stat === 'combo') return number + '×';
   if (duration(definition)) {
     const seconds = Math.floor(number);
     const hours = Math.floor(seconds / 3600);

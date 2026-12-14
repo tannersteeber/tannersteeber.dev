@@ -3,8 +3,8 @@ const canonical = (value) => JSON.stringify(value, (_, item) => item && typeof i
 
 // Retain the exact request before I/O. A missing response must never create a new source/key.
 export class DrivingTransport {
-  constructor({ storage, key, send, getSession, accept, uuid }) {
-    Object.assign(this, { storage, key, send, getSession, accept, uuid });
+  constructor({ storage, key, send, getSession, accept, uuid, action = 'driving' }) {
+    Object.assign(this, { storage, key, send, getSession, accept, uuid, action });
     this.inFlight = null;
   }
   pending() {
@@ -13,13 +13,13 @@ export class DrivingTransport {
   }
   async submit(batch) {
     const session = this.getSession();
-    if (!session) throw new Error('Start a driving run first');
+    if (!session) throw new Error('Start a run first');
     let pending = this.pending();
     const revision = pending?.request.session === session.id && pending.request.sequence === batch.sequence
       ? pending.request.revision : session.revision;
-    const request = { action: 'driving', session: session.id, revision, ...batch };
+    const request = { action: this.action, session: session.id, revision, ...batch };
     if (pending && canonical(pending.request) !== canonical(request)) {
-      throw Object.assign(new Error('A driving checkpoint is pending. Reload accepted progress.'), { code: '40001' });
+      throw Object.assign(new Error('A checkpoint is pending. Reload accepted progress.'), { code: '40001' });
     }
     if (!pending) {
       pending = { request, key: this.uuid() };

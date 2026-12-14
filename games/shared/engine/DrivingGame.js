@@ -3,7 +3,7 @@
  * and runs the state machine: title → playing ⇄ paused → (crashed → over). Games subclass it and
  * provide the road, scenery, rules and HUD content. */
 import * as THREE from '../../vendor/three.module.js';
-import { SettingsManager, SiteTheme } from './SettingsManager.js?v=arcade-platform-1';
+import { SettingsManager, SiteTheme } from './SettingsManager.js?v=0.9.12';
 import { GameRenderer, QUALITY, webglAvailable } from './Renderer.js';
 import { GameEngine } from './GameEngine.js';
 import { InputManager } from './InputManager.js';
@@ -11,10 +11,10 @@ import { AudioManager } from './AudioManager.js';
 import { AssetManager } from './AssetManager.js?v=driving-replay-1';
 import { VEHICLE_PRESETS, VehicleController } from './VehicleController.js?v=driving-replay-1';
 import { CAMERA_MODES, CameraController } from './CameraController.js';
-import { Environment, getPalette } from './Environment.js';
+import { Environment, getPalette } from './Environment.js?v=0.9.12';
 import { GameMenu } from '../ui/GameMenu.js?v=driving-checkpoints-1';
 import { GameHUD } from '../ui/GameHUD.js?v=20261026-brand-1';
-import { SettingsPanel } from '../ui/SettingsPanel.js?v=0.9.11';
+import { SettingsPanel } from '../ui/SettingsPanel.js?v=0.9.12';
 import { h } from '../ui/dom.js';
 import { DrivingRunController } from '../services/DrivingRunController.js?v=background-checkpoints-1';
 

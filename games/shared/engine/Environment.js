@@ -1,7 +1,7 @@
 /* Environment — palettes (driven by the site's page theme / light-dark mode), sky, lights,
  * fog, distant mountains and rain. Changing the site theme re-skins the whole 3D world. */
 import * as THREE from '../../vendor/three.module.js';
-import { SiteTheme } from './SettingsManager.js';
+import { SiteTheme } from './SettingsManager.js?v=0.9.12';
 
 const C = (h) => new THREE.Color(h);
 const mix = (a, b, t) => a.clone().lerp(b, t);
@@ -174,12 +174,45 @@ function rain(h) {
   };
 }
 
+function christmas(tod) {
+  const p = natural(tod);
+  if (p.night) {
+    p.skyTop = C(0x031b24);
+    p.skyBottom = C(0x437679);
+    p.fog = C(0x385a68);
+    p.hemiSky = C(0xd5eaff);
+    p.hemiGround = C(0x718fa4);
+    p.sun = C(0xffefd1);
+    p.sunI = 0.9;
+  }
+  return {
+    ...p,
+    grassA: C(0xd9e7ed),
+    grassB: C(0xb8d2df),
+    sand: C(0xe3ebf0),
+    mountain: C(0x7c9eaf),
+    treeA: C(0x0b4938),
+    treeB: C(0x237459),
+    shoulder: C(0x89a4ad),
+    line: C(0xffdb87),
+    edge: C(0xfff7e2),
+    window: C(0xffc566),
+    lamp: C(0xffdf8e),
+    accent: C(0xe12137),
+    lampsOn: true,
+  };
+}
+
 export function getPalette(settings, gameId) {
   const page = SiteTheme.pageTheme(), dark = SiteTheme.isDark();
   let tod = settings.get(gameId + '.timeOfDay');
   if (tod === 'auto') tod = dark ? 'night' : 'day';
   const weather = settings.get(gameId + '.weather');
-  const p = page === 'retro' ? retro() : page === 'rain' ? rain(SiteTheme.rainHue()) : natural(tod);
+  let p;
+  if (page === 'christmas') p = christmas(tod);
+  else if (page === 'retro') p = retro();
+  else if (page === 'rain') p = rain(SiteTheme.rainHue());
+  else p = natural(tod);
   p.page = page;
   p.weather = weather;
   p.fogFar = 0.98;
