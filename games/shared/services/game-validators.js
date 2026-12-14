@@ -1,3 +1,5 @@
+import { FROSTLINE_VERSION, initialFrostline, validateFrostline } from './frostline-validator.js';
+export { FROSTLINE_VERSION, initialFrostline };
 import { GOLF_VERSION, validateGolf } from './golf-validator.js';
 import { DRIVING_VERSION, validateDriving, DrivingSimulation, drivingSettings } from './driving-validator.js?v=driving-checkpoints-1';
 export { GOLF_VERSION, DRIVING_VERSION, DrivingSimulation, drivingSettings };
@@ -5,6 +7,8 @@ export { initialDrivingPointTrial } from './driving-point-trial.js';
 
 // Server-owned integration catalog. Prototype flags are never read from browser evidence.
 export const GAME_VALIDATORS = Object.freeze({
+  frostline: Object.freeze({ version: FROSTLINE_VERSION, enabled: false, databaseGated: true,
+    verification: 'deterministic-input-replay', validate: validateFrostline }),
   ripagolf: Object.freeze({ version: GOLF_VERSION, enabled: true,
     verification: 'server-simulated-decisions', validate: validateGolf }),
   cruise: Object.freeze({ version: DRIVING_VERSION, enabled: false, databaseGated: true,

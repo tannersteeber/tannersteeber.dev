@@ -8,7 +8,7 @@ client and shared validation bundles.
 
 ## Versioning
 
-I’m working toward `v1.0`. This version is `v0.9.11`. Earlier versions remain in the project card’s
+I’m working toward `v1.0`. This version is `v0.9.12 - Seasonal Update`. Earlier versions remain in the project card’s
 update history. Each game keeps its own updates on its Arcade page.
 
 Every entry in a project's update notes starts with one of three labels:

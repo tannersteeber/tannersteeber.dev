@@ -1,6 +1,6 @@
 /* SettingsPanel — modal with every setting backed by SettingsManager (no placeholder controls). */
 import { h } from './dom.js';
-import { isTouchDevice, PAGE_THEMES, SiteTheme } from '../engine/SettingsManager.js';
+import { isTouchDevice, PAGE_THEMES, SiteTheme } from '../engine/SettingsManager.js?v=0.9.12';
 import { settingsSections } from './SettingsSections.js';
 
 export class SettingsPanel {

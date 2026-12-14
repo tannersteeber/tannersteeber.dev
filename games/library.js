@@ -16,6 +16,10 @@ Arcade.register({
     controls:
       'A/D or arrow keys to steer. W/S or up/down to adjust speed. Choose held mouse, touch or optional calibrated tilt steering in Settings. Gas and Brake buttons are available in every camera and speed mode. Escape or Pause opens the menu.',
     updates: [{
+      title: 'Christmas theme',
+      date: '2026-12-14',
+      items: ['Update — Drive past snowy hills and evergreens under warm streetlights in the Christmas theme.'],
+    }, {
       title: 'Verified driving & progress',
       items: [
         'Feature — Account stats track verified distance, parts, collection score and completed drives.',
@@ -64,6 +68,10 @@ Arcade.register({
     controls:
       'A/D or arrow keys to steer. W/S or up/down to boost or brake. Mouse, touch and optional calibrated tilt steering share the same settings as Cruise. Escape or the pause button opens the menu.',
     updates: [{
+      title: 'Christmas theme',
+      date: '2026-12-14',
+      items: ['Update — The Christmas theme adds snowy roadsides, evergreen trees and gold lane markings.'],
+    }, {
       title: 'Verified runs & progress',
       items: [
         'Feature — Verified runs track passes, near misses, best scores, combos and survival time.',
@@ -113,6 +121,10 @@ Arcade.register({
     controls:
       'On mobile, swipe upward in the dedicated swing zone. On desktop, set Power and use Time swing / Space and strike at the center. A/D aim (Shift for precision), 1–9 select clubs, drag the course to adjust the view, and use the mouse wheel to zoom. Escape pauses.',
     updates: [{
+      title: 'Christmas theme',
+      date: '2026-12-14',
+      items: ['Update — The Christmas theme adds frosty rough and a winter sky while keeping the fairway and green easy to see.'],
+    }, {
       title: 'Verified predictions & progress',
       items: [
         'Update — Completed holes track correct predictions and streaks in your account.',
@@ -147,6 +159,32 @@ Arcade.register({
         'Feature — Seeded par 3/4/5 courses, nine clubs, mobile swipe swings and desktop timing controls.',
         'Feature — Prediction chips, virtual-point streak rewards, statistics, milestone badges and saved-run resume.',
         'Update — Integrated website themes, sound, graphics settings and saved preferences.',
+      ],
+    }],
+  },
+});
+Arcade.register({
+  id: 'frostline',
+  title: 'Frostline',
+  icon: 'games/frostline/icon.svg',
+  releaseDate: '2026-12-14',
+  description: 'Chase the clock or link spins, flips and grabs down the five faces of Northstar.',
+  href: 'games/frostline/',
+  info: {
+    about: [
+      'Time Trial — Pass between all five gate posts before time runs out. Spare seconds carry forward. Carve a direct line or land a clean trick for a burst of speed. The fastest complete run wins.',
+      'Trick Attack — Pick the orange kickers for big air, the blue jumps for linked tricks or fresh snow for a fast line. Land within seven seconds of the last trick to build a multiplier. Vary your moves, ride switch and release grabs before touchdown. Crashes break the chain. Only banked scores at the finish count for ranking.',
+      'Both events use the same Northstar course. Ties share a rank. Trick scores are separate from Arcade Points. Frostline records verified stats and leaderboard results. Arcade Point rewards are currently off for this game.',
+    ],
+    controls:
+      'Touch or mouse — Drag and hold to carve, return to center to straighten or flick sideways and release to switch feet. Hold Speed to tuck. Tap Jump or hold and release at the lip. In the air, press that same button again to Grab. Swipe sideways for a 180, up for a frontflip, down for a backflip or diagonally for both. Repeat for extra rotations. Keyboard — A/D or ←/→ steer, Q switches stance, Shift tucks and Space jumps or grabs. Tap WASD or arrows in the air to rotate. Escape or Pause opens the menu.',
+    updates: [{
+      title: 'Northstar Mountain',
+      date: '2026-12-14',
+      items: [
+        'Feature — Race five gates in Time Trial or chain tricks in Trick Attack.',
+        'Feature — Two-button riding, adjustable gestures, custom gear and four mountain themes.',
+        'Feature — Account saves, replay-verified personal bests, seven achievements and separate event boards.',
       ],
     }],
   },

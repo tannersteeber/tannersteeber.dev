@@ -6,9 +6,9 @@ import { Course } from './Course.js?v=20261026-touch-9';
 import { BallPhysics } from './BallPhysics.js?v=20261026-touch-9';
 import { GolfWorld } from './GolfWorld.js?v=20261026-touch-9';
 import { GolfStore } from './Store.js?v=arcade-platform-1';
-import { ThemeAdapter } from './ThemeAdapter.js?v=20261026-touch-9';
+import { ThemeAdapter } from './ThemeAdapter.js?v=0.9.12';
 import { GolfControls } from './Controls.js?v=20261026-touch-9';
-import { GolfUI } from './UI.js?v=0.9.11';
+import { GolfUI } from './UI.js?v=0.9.12';
 import { GolfAudio } from './Audio.js?v=20261026-touch-9';
 import {
   clamp,

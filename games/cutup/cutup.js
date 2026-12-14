@@ -1,7 +1,7 @@
 import { miles, mph } from '../shared/engine/Units.js';
 /* Cutup — fast highway traffic weaving with near-miss scoring. */
 import * as THREE from '../vendor/three.module.js';
-import { DrivingGame } from '../shared/engine/DrivingGame.js?v=0.9.11';
+import { DrivingGame } from '../shared/engine/DrivingGame.js?v=0.9.12';
 import { RoadGenerator, smoothstep } from '../shared/engine/RoadGenerator.js?v=driving-replay-1';
 import { color } from '../shared/engine/MeshBuilder.js';
 import {
@@ -13,7 +13,7 @@ import {
   addRock,
   addRound,
   addSegment,
-} from '../shared/engine/Scenery.js';
+} from '../shared/engine/Scenery.js?v=0.9.12';
 import { TrafficSystem } from '../shared/engine/TrafficSystem.js?v=driving-checkpoints-1';
 import { CAR_TYPES } from '../shared/simulation/VehicleDimensions.js';
 import { ROAD_RULES, VEHICLE_EXTRAS, TRAFFIC_DENSITY, COMBO_WINDOW, cutupControls,

@@ -6,11 +6,12 @@ import {
   rpc,
   scopedKey,
 } from '../../../js/arcade-platform/client.js?v=driving-checkpoints-1';
-import { DrivingTransport } from './DrivingTransport.js';
+import { DrivingTransport } from './DrivingTransport.js?v=0.9.12';
 const keys = {
   cruise: 'tsd.arcade.settings.v1.cruise',
   cutup: 'tsd.arcade.settings.v1.cutup',
   ripagolf: 'tsd.ripagolf.v1',
+  frostline: 'tsd.frostline.v1',
 };
 const canonical = (x) =>
   JSON.stringify(
@@ -72,6 +73,7 @@ export class ArcadeServices {
       if (error && !['PGRST202', '42883'].includes(error.code)) throw error;
       this.capabilities = data || {};
       this.drivingTransport = new DrivingTransport({
+        action: this.game === 'frostline' ? 'frostline' : 'driving',
         storage: localStorage, key: this.drivingKey('pending'), send: invoke,
         getSession: () => this.session, uuid: () => crypto.randomUUID(),
         accept: async (result, id) => {
@@ -87,7 +89,7 @@ export class ArcadeServices {
       });
     }
     client.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT' || (!session && event !== 'INITIAL_SESSION')) {
+      if ((session && session.user.id !== user.id) || event === 'SIGNED_OUT' || (!session && event !== 'INITIAL_SESSION')) {
         this.instance?.pause();
         this.instance?.engine?.stop();
         location.replace(new URL('../../../arcade.html', import.meta.url));
@@ -126,6 +128,25 @@ export class ArcadeServices {
   }
   drivingKey(kind) {
     return `tsd.arcade.driving.${kind}.${window.ArcadePlayer.id}.${this.game}`;
+  }
+  async startFrostline(mode, previous) {
+    const key = this.drivingKey('start');
+    const body = JSON.parse(localStorage.getItem(key) || 'null') || {
+      action: 'frostline-start', game: this.game, settings: { mode }, previous, key: crypto.randomUUID(),
+    };
+    localStorage.setItem(key, JSON.stringify(body));
+    let session;
+    try {
+      ({ session } = await invoke(body));
+    } catch (error) {
+      if ([400, 403, 404, 409].includes(error.status)) localStorage.removeItem(key);
+      throw error;
+    }
+    localStorage.removeItem(key);
+    if (session.status !== 'active' || session.game_id !== 'frostline') {
+      throw Object.assign(new Error('That run has ended.'), { code: '40001' });
+    }
+    return this.session = session;
   }
   async startDriving(settings, replace = false) {
     const key = this.drivingKey('start');
@@ -280,6 +301,7 @@ export class ArcadeServices {
         localStorage.removeItem(`tsd.arcade.pending.${window.ArcadePlayer.id}`);
         if (this.game !== 'ripagolf') {
           localStorage.removeItem(this.drivingKey('pending'));
+          if (this.game === 'frostline') localStorage.removeItem(this.drivingKey('start'));
           localStorage.removeItem(this.drivingKey('draft'));
         }
         location.reload();
@@ -311,7 +333,10 @@ export async function requireArcade(game, root) {
   try {
     await service.init();
     await service.restorePending();
-    if (game === 'ripagolf' || service.usesVerifiedDriving) await service.loadVerifiedStats();
+    if (game === 'frostline' && localStorage.getItem(service.drivingKey('start'))) {
+      await service.startFrostline();
+    }
+    if (game === 'ripagolf' || game === 'frostline' || service.usesVerifiedDriving) await service.loadVerifiedStats();
     return service;
   } catch (error) {
     root.classList.add('ready');

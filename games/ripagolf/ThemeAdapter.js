@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { PAGE_THEMES } from '../shared/engine/SettingsManager.js';
+import { PAGE_THEMES } from '../shared/engine/SettingsManager.js?v=0.9.12';
 const root = document.documentElement;
 export { PAGE_THEMES };
 // Theme identifiers only affect the default brand treatment. All other palettes read site tokens.
@@ -112,6 +112,16 @@ export class ThemeAdapter {
       leaves: mix('#27573e', .12),
       accent,
     };
+    if (page === 'christmas') {
+      // Keep the playable grass green so the ball and gold shot guide stand out.
+      palette.world.sky.set('#14343f');
+      palette.world.fog.set('#93babe');
+      palette.world.rough.set('#91b6b5');
+      palette.world.fairway.set('#27715b');
+      palette.world.green.set('#6aab71');
+      palette.world.leaves.set('#12503b');
+      palette.world.water.set('#276382');
+    }
     this.palette = palette;
     this.onChange?.(palette);
     return palette;

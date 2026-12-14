@@ -1,3 +1,476 @@
+// games/frostline/Course.js
+var gates = [
+  [360, -6, 19, 15, "Sunrise Park"],
+  [760, 14, 12, 14, "Fir Hollow"],
+  [1160, -14, 13, 13, "Glacier Bowl"],
+  [1560, 11, 12, 12, "Knife Ridge"],
+  [1960, -5, 13, 12, "Village Run"]
+];
+var finish = gates.at(-1)[0];
+var jumps = [
+  [110, -16, 7, 6, 20],
+  [104, 0, 6, 2, 12],
+  [178, 1, 6, 2.6, 14],
+  [271, 15, 8, 4, 18],
+  [260, -13, 8, 2, 16, true],
+  [458, 16, 8, 7, 22],
+  [462, -8, 7, 3, 16],
+  [543, -12, 7, 3, 16],
+  [642, 3, 8, 6, 20],
+  [656, -18, 6, 3, 18, true],
+  [864, -13, 7, 5, 18],
+  [858, 10, 7, 3, 14],
+  [934, 9, 7, 2, 12],
+  [1040, 0, 8, 7, 20],
+  [1054, 19, 6, 3, 16, true],
+  [1256, 10, 7, 7, 20],
+  [1264, -9, 7, 2, 12, true],
+  [1340, -10, 7, 2, 12],
+  [1440, -5, 8, 6, 18],
+  [1440, 14, 6, 3, 16],
+  [1660, -16, 8, 7, 20],
+  [1650, 6, 6, 3, 16],
+  [1730, 7, 7, 3, 16],
+  [1828, 12, 9, 8, 22],
+  [1832, -10, 7, 4, 16]
+];
+var clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+var bell = (d, c, r) => Math.max(0, 1 - ((d - c) / r) ** 2) ** 2;
+var width = (d) => 32 - 12 * bell(d, 1340, 185) - 6 * bell(d, 540, 100) + 3 * Math.sin(d / 67);
+var base = (d) => -0.269 * d + 2.1 * Math.sin(d / 44) + 3 * Math.sin(d / 89);
+function ramp(x, d) {
+  for (const j of jumps) {
+    if (j[0] < d) continue;
+    if (j[0] - d > 22) continue;
+    if (d >= j[0] - j[4] && Math.abs(x - j[1]) < j[2] + 3) return j;
+  }
+}
+function weight(x, j) {
+  return clamp((j[2] + 3 - Math.abs(x - j[1])) / 4);
+}
+function vertex(x, d) {
+  const bank = Math.max(0, Math.abs(x) - width(d) + 6);
+  const wall = bell(d, 978, 180) * Math.max(0, Math.abs(x) - 10) ** 2 * 0.017;
+  let y = base(d) + 0.54 * Math.sin(x * 0.16 + d * 0.053) + wall + Math.min(8, bank * bank * 0.055);
+  for (const j of jumps) {
+    const delta = d - j[0];
+    if (delta < -j[4] || delta > 6) continue;
+    y += weight(x, j) * j[3] * (delta <= 0 ? (1 + delta / j[4]) ** 2 : 1 - delta / 6);
+  }
+  return y;
+}
+function snow(x, d) {
+  const a = Math.floor(x), b = Math.floor(d), u = x - a, v = d - b;
+  if (u + v < 1) return vertex(a, b) * (1 - u - v) + vertex(a + 1, b) * u + vertex(a, b + 1) * v;
+  return vertex(a + 1, b + 1) * (u + v - 1) + vertex(a + 1, b) * (1 - v) + vertex(a, b + 1) * (1 - u);
+}
+
+// games/frostline/Simulation.js
+var FROSTLINE_VERSION = "frostline-v1";
+var hz = 60;
+var dt = 1 / hz;
+var emptyAir = () => ({
+  air: 0,
+  grab: 0,
+  holding: false,
+  lastGrab: -100,
+  spin: 0,
+  flip: 0,
+  spinGoal: 0,
+  flipGoal: 0,
+  spinRate: 0,
+  flipRate: 0
+});
+function newRun(mode) {
+  if (!["time", "trick"].includes(mode)) throw Error("Unknown event");
+  return {
+    version: FROSTLINE_VERSION,
+    game: "frostline",
+    mode,
+    seed: 1,
+    tick: 0,
+    x: 0,
+    d: 0,
+    y: snow(0, 0),
+    v: 10,
+    vx: 0,
+    vy: 0,
+    edge: 0,
+    tuck: 0,
+    clock: gates[0][3] * hz,
+    gate: 0,
+    charge: 0,
+    down: false,
+    stance: 1,
+    pivot: 0,
+    pivotDir: 0,
+    crash: 0,
+    impact: 0,
+    launch: 0,
+    ...emptyAir(),
+    score: 0,
+    chain: 0,
+    lastTrick: -1e3,
+    recent: [],
+    grade: "",
+    notice: "",
+    noticeAt: -200,
+    bank: 0,
+    ended: false,
+    finishReason: null,
+    turnOrigin: 0,
+    turnDir: 0,
+    turns: 0,
+    gateTurns: 0,
+    gateCrashes: 0,
+    activeUntil: 0,
+    quality: 0,
+    rampJump: false,
+    stats: {
+      jumps: 0,
+      tricks: 0,
+      crashes: 0,
+      air_ticks: 0,
+      peak_mph: 0,
+      longest_ft: 0,
+      rotations: 0,
+      grabs: 0,
+      switch_tricks: 0,
+      backflips: 0,
+      checkpoints: 0,
+      best_section: 0,
+      best_trick: 0,
+      combo: 0,
+      combinations: 0
+    }
+  };
+}
+function clearActions(s) {
+  s.down = false;
+  s.charge = 0;
+  s.holding = false;
+}
+var approach = (a, b, step2) => a + clamp(b - a, -step2, step2);
+var multiplier = (s) => 1 + Math.min(8, s.chain) * 0.25;
+function trick(s) {
+  const spins = Math.round(Math.abs(s.spin) / 180), flips = Math.round(Math.abs(s.flip) / 360);
+  const grab = s.grab >= 9, sw = s.stance < 0;
+  const key = [spins * Math.sign(s.spin), flips * Math.sign(s.flip), Number(grab)].join("/");
+  const repeats = s.recent.filter((k) => k === key).length;
+  const name = [
+    sw ? "Switch" : "",
+    spins ? (s.spin * s.stance > 0 ? "Frontside " : "Backside ") + spins * 180 : "",
+    flips ? (flips > 1 ? "Double " : "") + (s.flip > 0 ? "Frontflip" : "Backflip") : "",
+    grab ? "Grab" : ""
+  ].filter(Boolean).join(" ");
+  const moves = Number(!!spins) + Number(!!flips) + Number(grab);
+  const base2 = spins * (95 + 20 * spins) + flips * (270 + 60 * flips) + (grab ? 65 + 3 * s.grab : 0);
+  const points = Math.round(
+    base2 * (1 + s.air / 360) * (1 + 0.32 * (moves - 1)) * (sw ? 1.25 : 1) * multiplier(s) * 0.55 ** repeats
+  );
+  return { spins, flips, grab, key, repeats, name: moves ? name : "Air", moves, points };
+}
+function announce(s, grade, notice, bank = 0) {
+  Object.assign(s, { grade, notice, bank, noticeAt: s.tick });
+}
+function crash(s, why) {
+  Object.assign(s, emptyAir(), {
+    crash: 70,
+    pivot: 0,
+    v: s.v * 0.32,
+    vx: 0,
+    edge: 0,
+    charge: 0,
+    chain: 0,
+    tuck: 0,
+    activeUntil: 0
+  });
+  s.stats.crashes++;
+  announce(s, "CRASH", why);
+}
+function land(s, slope, cross) {
+  const error = Math.abs(s.spin - Math.round(s.spin / 180) * 180) + Math.abs(s.flip - Math.round(s.flip / 360) * 360) * 0.85;
+  const risk = error + (s.air - s.lastGrab < 8 ? 48 : 0) + Math.max(0, Math.abs(cross) - 0.35) * 38 + Math.max(0, s.v * slope + s.vx * cross - s.vy - 31) * 2;
+  if (risk > 69) {
+    crash(s, "Unfinished landing");
+    return;
+  }
+  const grade = risk > 33 ? "SKETCHY" : risk > 7 || s.air - s.lastGrab < 16 ? "CLEAN" : "PERFECT";
+  const t = trick(s), a = s.stats;
+  a.jumps++;
+  a.longest_ft = Math.max(a.longest_ft, Math.round((s.d - s.launch) * 3.28084));
+  let bank = 0;
+  if (t.moves) {
+    bank = Math.round(t.points * (grade === "PERFECT" ? 1.25 : grade === "CLEAN" ? 1 : 0.45));
+    s.score += bank;
+    a.tricks++;
+    if (t.grab) a.grabs++;
+    if (s.stance < 0) a.switch_tricks++;
+    if (s.flip < 0) a.backflips += t.flips;
+    a.rotations = Math.max(a.rotations, t.spins / 2 + t.flips);
+    if (s.mode === "trick") {
+      a.best_trick = Math.max(a.best_trick, bank);
+      a.combo = Math.max(a.combo, multiplier(s));
+      if (t.moves >= 2) a.combinations++;
+      if (!t.repeats && s.recent.length > 0 && (s.rampJump || t.moves >= 2) && (t.spins || t.flips) && grade !== "SKETCHY") {
+        s.activeUntil = s.tick + hz * 8;
+        s.quality = clamp(0.15 * t.spins + 0.34 * t.flips + 0.19 * Number(t.grab) + s.chain * 0.06);
+      }
+    }
+    s.chain = grade === "SKETCHY" ? 0 : Math.min(8, s.chain + 1);
+    s.lastTrick = s.tick;
+    s.recent = [t.key, ...s.recent.slice(0, 2)];
+    if (grade !== "SKETCHY") s.v = Math.min(39, s.v + (grade === "PERFECT" ? 2 : 1));
+  }
+  if (grade === "SKETCHY") {
+    s.v *= 0.78;
+    s.chain = 0;
+  }
+  if (t.spins % 2) s.stance *= -1;
+  announce(s, grade, t.moves ? t.name : "Touchdown", bank);
+  Object.assign(s, emptyAir(), { impact: 18, vy: 0 });
+}
+function rotate(s, axis, unit, impulse, max, rate) {
+  const goal = axis + "Goal", speed = axis + "Rate";
+  s[goal] = clamp(s[goal] + impulse * unit, -max, max);
+  const diff = s[goal] - s[axis];
+  const target = Math.sign(diff) * Math.min(rate, Math.sqrt(Math.abs(diff) * rate * 12));
+  s[speed] = approach(s[speed], target, rate / 6);
+  if (Math.abs(diff) <= Math.abs(s[speed] * dt) && diff * s[speed] >= 0) {
+    s[axis] = s[goal];
+    s[speed] = 0;
+  } else s[axis] += s[speed] * dt;
+}
+function end(s, reason) {
+  s.ended = true;
+  s.finishReason = reason;
+}
+function step(s, [steer, speed, action, pivot, spin, flip]) {
+  if (s.ended) throw Error("Run already finished");
+  s.tick++;
+  const a = s.stats, pressed = action === 1, fresh = pressed && !s.down;
+  const jump = action === 0 && s.down && s.charge > 0;
+  s.down = pressed;
+  if (action === 2) clearActions(s);
+  if (s.impact) s.impact--;
+  if (s.pivot) s.pivot--;
+  if (s.tick - s.lastTrick > hz * 7) s.chain = 0;
+  if (s.crash) {
+    s.crash--;
+    s.d += s.v * dt;
+    s.y = snow(s.x, s.d);
+  } else {
+    const x = s.x, d = s.d;
+    const slope = (snow(x, d + 0.6) - snow(x, d - 0.6)) / 1.2;
+    const cross = (snow(x + 0.6, d) - snow(x - 0.6, d)) / 1.2;
+    if (!s.air) {
+      if (pivot && !s.pivot) {
+        s.pivot = 18;
+        s.pivotDir = pivot;
+        s.stance *= -1;
+      }
+      if (pressed && (fresh || s.charge)) s.charge = Math.min(42, s.charge + 1);
+      s.tuck = approach(s.tuck, speed, 0.075);
+      s.edge += (steer * 0.01 - s.edge) * 0.14;
+      s.vx += (s.edge * (7 + s.v * 0.27) - s.vx) * 0.095 - cross * 0.14;
+      const limit = width(d);
+      if (Math.abs(x) > limit - 2) s.vx -= Math.sign(x) * (Math.abs(x) - limit + 2) * 0.28;
+      s.v = clamp(
+        s.v + dt * (4.25 - 12 * clamp(slope, -0.55, 0.35) + 5.4 * s.tuck - 0.0105 * s.v ** 2 - 3.3 * s.edge ** 2),
+        5,
+        39
+      );
+      const dir = Math.sign(s.edge);
+      if (Math.abs(s.edge) > 0.2 && dir !== s.turnDir) {
+        s.turnDir = dir;
+        s.turnOrigin = x;
+      }
+      if (s.turnDir && (x - s.turnOrigin) * s.turnDir > 3.5 && Math.abs(s.edge) > 0.2 && Math.abs(x) < limit - 3) {
+        s.turns++;
+        s.turnOrigin = x + 100 * s.turnDir;
+        if (s.mode === "time" && s.turns >= 2 && s.gate) {
+          s.activeUntil = s.tick + hz * 8;
+          s.quality = clamp(0.16 + s.gate * 0.1 + (s.v - 22) * 0.03);
+        }
+      }
+      const j = ramp(x, d);
+      const toLip = j ? j[0] - d : Infinity;
+      const lip = j && toLip <= s.v * dt && weight(x, j) > 0.12;
+      if (jump || lip) {
+        const timed = j && toLip < 3;
+        const pop = jump || s.charge ? (4.7 + 5.7 * s.charge / 42) * (timed ? 1.24 : 1) : 0;
+        const pitch = timed ? Math.max(0, j[3] * 1.85 / j[4] * weight(x, j) - 0.26) : clamp(slope, -0.55, 0.32);
+        s.vy = s.v * pitch + pop + clamp(s.vx * cross, -2, 2);
+        s.rampJump = !!timed;
+        s.air = 1;
+        s.launch = d;
+        s.charge = 0;
+        s.pivot = 0;
+      }
+    } else {
+      s.air++;
+      if (fresh) s.holding = true;
+      if (!pressed) s.holding = false;
+      if (s.holding) {
+        s.grab++;
+        s.lastGrab = s.air;
+      }
+      rotate(s, "spin", 180, spin, 1080, 580);
+      rotate(s, "flip", 360, flip, 720, 690);
+    }
+    s.d += s.v * dt;
+    s.x += s.vx * dt;
+    if (Math.abs(s.x) > width(s.d) + 1) {
+      s.x = Math.sign(s.x) * (width(s.d) - 2);
+      crash(s, "Outside the ropes");
+    }
+    const ground = snow(s.x, s.d);
+    if (s.air) {
+      a.air_ticks++;
+      s.vy -= 19 * dt;
+      s.y += s.vy * dt;
+      if (s.y <= ground && s.air > 3) land(s, slope, cross);
+      else s.y = Math.max(ground, s.y);
+    }
+    if (!s.air) s.y = ground;
+  }
+  a.peak_mph = Math.max(a.peak_mph, Math.round(s.v * 2.23694));
+  const [distance, centre, half] = gates[s.gate];
+  if (s.mode === "time") {
+    s.clock--;
+    a.best_section = s.gate + 1;
+  }
+  if (s.d >= distance) {
+    if (s.mode === "time") {
+      if (Math.abs(s.x - centre) > half) {
+        end(s, "missed");
+        return;
+      }
+      a.checkpoints++;
+      if (s.turns - s.gateTurns >= 2 && s.gateCrashes === a.crashes) {
+        s.activeUntil = s.tick + hz * 10;
+        s.quality = clamp(0.4 + s.clock / 600);
+      }
+      s.gateTurns = s.turns;
+      s.gateCrashes = a.crashes;
+    }
+    s.gate++;
+    if (s.gate === gates.length) end(s, "finish");
+    else if (s.mode === "time") s.clock += gates[s.gate][3] * hz;
+  }
+  if (s.mode === "time" && s.clock <= 0 && !s.ended) end(s, "timeout");
+}
+
+// games/shared/services/point-estimate.js
+var pointPolicy = Object.freeze({
+  activityWindow: 30,
+  qualityWindow: 60,
+  golfShotLimit: 20,
+  base: 8,
+  bonus: 7,
+  dailyCap: 3600
+});
+var bounded = (value) => Math.max(0, Math.min(1, value));
+var timeUnit = 1e6;
+var qualityScale = 1e4;
+var unitsPerPoint = BigInt(60 * timeUnit * qualityScale);
+var PointEstimate = class {
+  constructor(saved) {
+    this.eligibleUs = saved?.eligibleUs ?? 0;
+    this.units = BigInt(saved?.units ?? "0");
+  }
+  snapshot() {
+    return { eligibleUs: this.eligibleUs, units: this.units.toString() };
+  }
+  add(eligibleUs, quality) {
+    this.eligibleUs += eligibleUs;
+    const rate = pointPolicy.base * qualityScale + pointPolicy.bonus * Math.round(bounded(quality) * qualityScale);
+    this.units += BigInt(eligibleUs) * BigInt(rate);
+  }
+  result() {
+    return {
+      eligibleSeconds: this.eligibleUs / timeUnit,
+      estimatedPoints: Math.min(pointPolicy.dailyCap, Number(this.units / unitsPerPoint))
+    };
+  }
+};
+
+// games/shared/services/frostline-validator.js
+function initialFrostline(mode) {
+  return {
+    ...newRun(mode),
+    pointTrial: { version: "frostline-activity-v1", estimate: new PointEstimate().snapshot() }
+  };
+}
+var sums = [
+  "jumps",
+  "tricks",
+  "crashes",
+  "grabs",
+  "switch_tricks",
+  "backflips",
+  "checkpoints",
+  "combinations"
+];
+var peaks = ["peak_mph", "longest_ft", "rotations", "best_section", "best_trick", "combo"];
+function totals(s) {
+  const out = { seconds: s.tick / hz, distance: s.d, airtime: s.stats.air_ticks / hz };
+  for (const k of [...sums, ...peaks]) if (s.stats[k]) out[k] = s.stats[k];
+  if (s.finishReason === "finish") {
+    out.completed = 1;
+    if (s.mode === "time") {
+      out.trials = 1;
+      out.alpine_time_v1 = s.tick / hz;
+    } else {
+      out.attacks = 1;
+      if (s.score > 0) out.alpine_score_v1 = s.score;
+    }
+  }
+  return out;
+}
+function validFrame(f) {
+  return Array.isArray(f) && f.length === 6 && f.every(Number.isInteger) && Math.abs(f[0]) <= 100 && [0, 1].includes(f[1]) && [0, 1, 2].includes(f[2]) && f.slice(3).every((n) => Math.abs(n) <= 1);
+}
+function validateFrostline(session, request, { now, availableSeconds }) {
+  const old = session.state;
+  if (session.game_id !== "frostline" || session.validator_version !== FROSTLINE_VERSION || old.version !== FROSTLINE_VERSION || old.game !== "frostline" || Number(session.seed) !== 1 || old.seed !== 1 || old.mode !== session.rules_settings.mode || session.status !== "active" || old.ended || !Number.isFinite(now) || !(Date.parse(session.expires_at) > now)) {
+    throw Error("Invalid Frostline session");
+  }
+  const { frames, operation, sequence } = request;
+  if (Object.keys(request).length !== 3 || sequence !== session.revision + 1 || !["checkpoint", "pause", "resume", "finish"].includes(operation) || !Array.isArray(frames) || frames.length > 600 || !frames.every(validFrame) || !Number.isFinite(availableSeconds) || frames.length / hz > availableSeconds + 1e-6 || (operation === "resume" ? session.clock_running || frames.length : !session.clock_running) || operation === "checkpoint" && !frames.length) throw Error("Invalid Frostline evidence");
+  const state = structuredClone(old);
+  const points = new PointEstimate(state.pointTrial.estimate);
+  for (const frame of frames) {
+    step(state, frame);
+    if (state.activeUntil > state.tick && !state.crash) {
+      const us = Math.round(state.tick * 1e6 / hz) - Math.round((state.tick - 1) * 1e6 / hz);
+      points.add(us, state.quality);
+    }
+  }
+  if (operation === "finish" && !state.ended) throw Error("Course still active");
+  if (operation === "pause" || operation === "resume") clearActions(state);
+  state.pointTrial.estimate = points.snapshot();
+  const metrics = totals(state);
+  for (const k of [...sums, "distance", "airtime"]) {
+    if (metrics[k]) metrics[k] -= totalsValue(old, k);
+  }
+  for (const k of peaks) if (metrics[k] === old.stats[k]) delete metrics[k];
+  metrics.seconds = frames.length / hz;
+  for (const k in metrics) if (!metrics[k] && k !== "seconds") delete metrics[k];
+  return {
+    state,
+    metrics,
+    totals: totals(state),
+    acceptedSeconds: metrics.seconds,
+    finished: state.ended,
+    finishReason: state.finishReason,
+    verification: "deterministic-input-replay"
+  };
+}
+function totalsValue(s, k) {
+  return k === "distance" ? s.d : k === "airtime" ? s.stats.air_ticks / hz : s.stats[k];
+}
+
 // games/shared/engine/MathUtils.js
 function mulberry32(a) {
   const random = function() {
@@ -69,7 +542,7 @@ var CLUBS = [
   { id: "sand", name: "Sand wedge", speed: 24, loft: 56, spin: 8400, accuracy: 2.5, carry: 47 },
   { id: "putter", name: "Putter", speed: 4.4, loft: 0, spin: 0, accuracy: 2, carry: 40 }
 ];
-var clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+var clamp2 = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // games/ripagolf/Course.js
 var Course = class {
@@ -124,7 +597,7 @@ var Course = class {
     if (!this.validation.valid) throw new Error("Course failed playability validation");
   }
   center(z) {
-    return this.bend * Math.pow(Math.sin(clamp(z / this.length, 0, 1) * Math.PI), 2);
+    return this.bend * Math.pow(Math.sin(clamp2(z / this.length, 0, 1) * Math.PI), 2);
   }
   baseHeight(x, z) {
     const t = this.terrainStrength ?? 1;
@@ -149,11 +622,11 @@ var Course = class {
     return y;
   }
   rebuildTerrain() {
-    const step = 1.5, sorted = (min, max, extra) => [
+    const step2 = 1.5, sorted = (min, max, extra) => [
       .../* @__PURE__ */ new Set([
         ...Array.from(
-          { length: Math.ceil((max - min) / step) + 1 },
-          (_, i) => Math.min(max, min + i * step)
+          { length: Math.ceil((max - min) / step2) + 1 },
+          (_, i) => Math.min(max, min + i * step2)
         ),
         ...extra
       ])
@@ -236,7 +709,7 @@ var Course = class {
     return Math.abs(x) < 88 && z > -24 && z < this.length + 48;
   }
   relief(x, z) {
-    let at = clamp(z - 8, 8, this.length - 20);
+    let at = clamp2(z - 8, 8, this.length - 20);
     while (this.surface(this.center(at), at) === "water" && at > 8) at -= 4;
     return { x: this.center(at), z: at };
   }
@@ -256,7 +729,7 @@ var CUP_DEPTH = 0.1016;
 var CUP_CLEARANCE = CUP_RADIUS - BALL_RADIUS;
 function cupSweep(a, b, pin, radius = CUP_CLEARANCE) {
   const x = a.x - pin.x, z = a.z - pin.z, dx = b.x - a.x, dz = b.z - a.z, A = dx * dx + dz * dz;
-  const closest = A ? clamp(-(x * dx + z * dz) / A, 0, 1) : 0;
+  const closest = A ? clamp2(-(x * dx + z * dz) / A, 0, 1) : 0;
   const miss = Math.hypot(x + dx * closest, z + dz * closest);
   if (miss > radius) return null;
   if (A < 1e-14) return { enter: 0, exit: 1, closest, miss };
@@ -275,7 +748,7 @@ function cupContact(before, after, velocity, course, rolling) {
     const crossing = before.y >= level + BALL_RADIUS - 2e-3 && after.y <= level + BALL_RADIUS;
     const steep = velocity.y < -0.4 && -velocity.y > speed * 1.5;
     if (rolling && slow || !rolling && crossing && (slow || steep)) {
-      const t = rolling ? hit.closest : clamp((before.y - level - BALL_RADIUS) / (before.y - after.y || 1), 0, 1);
+      const t = rolling ? hit.closest : clamp2((before.y - level - BALL_RADIUS) / (before.y - after.y || 1), 0, 1);
       const x = before.x + (after.x - before.x) * t, z = before.z + (after.z - before.z) * t;
       if (Math.hypot(x - pin.x, z - pin.z) <= CUP_CLEARANCE + 1e-5) {
         return { type: "entry", x, z, level };
@@ -339,15 +812,15 @@ var BallPhysics = class {
     this.origin = { ...this.p };
     const lie = this.course.surface(this.p.x, this.p.z), surface = surfacePhysics(lie);
     const resistance = lie === "sand" && club === 7 ? 0.9 : surface.launch;
-    const speed = c.speed * Math.pow(clamp(power, 2e-3, 1), club === 8 ? 0.7 : 0.5) * resistance;
-    const theta = (club === 8 ? 0 : clamp(c.loft + loft, 5, 70)) * Math.PI / 180, yaw = aim + clamp(error, -1, 1) * c.accuracy * Math.PI / 180;
+    const speed = c.speed * Math.pow(clamp2(power, 2e-3, 1), club === 8 ? 0.7 : 0.5) * resistance;
+    const theta = (club === 8 ? 0 : clamp2(c.loft + loft, 5, 70)) * Math.PI / 180, yaw = aim + clamp2(error, -1, 1) * c.accuracy * Math.PI / 180;
     this.v = {
       x: Math.sin(yaw) * speed * Math.cos(theta),
       y: club === 8 ? 0 : speed * Math.sin(theta),
       z: Math.cos(yaw) * speed * Math.cos(theta)
     };
-    this.spin = club === 8 ? 0 : c.spin * (1 + clamp(spin, -1, 1) * (spin < 0 ? 1.25 : 0.55));
-    this.sideSpin = clamp(shape + error * 0.18, -1, 1);
+    this.spin = club === 8 ? 0 : c.spin * (1 + clamp2(spin, -1, 1) * (spin < 0 ? 1.25 : 0.55));
+    this.sideSpin = clamp2(shape + error * 0.18, -1, 1);
     this.status = club === 8 ? "rolling" : "flight";
     this.age = 0;
     this.restTime = 0;
@@ -356,7 +829,7 @@ var BallPhysics = class {
     this.cupTime = 0;
     this.shot = {
       club,
-      power: clamp(power, 2e-3, 1),
+      power: clamp2(power, 2e-3, 1),
       carry: club === 8 ? 0 : null,
       total: 0,
       lie,
@@ -394,7 +867,7 @@ var BallPhysics = class {
     this.age = s.age || 0;
     this.origin = { ...s.origin || s.p };
     this.restTime = s.restTime || 0;
-    this.accumulator = clamp(s.accumulator || 0, 0, STEP);
+    this.accumulator = clamp2(s.accumulator || 0, 0, STEP);
     this.windClock = Number.isFinite(s.windClock) ? s.windClock : null;
     this.cupTime = s.cupTime || 0;
     this.shot = s.shot ? { ...s.shot } : null;
@@ -405,7 +878,7 @@ var BallPhysics = class {
     }
   }
   renderedPosition() {
-    const a = clamp(this.accumulator / STEP, 0, 1);
+    const a = clamp2(this.accumulator / STEP, 0, 1);
     return this.status === "rest" || this.status === "holed" ? this.p : {
       x: this.previous.x + (this.p.x - this.previous.x) * a,
       y: this.previous.y + (this.p.y - this.previous.y) * a,
@@ -420,10 +893,10 @@ var BallPhysics = class {
       remaining: this.course.distance?.(this.p.x, this.p.z) ?? Math.hypot(this.p.x - this.course.pin.x, this.p.z - this.course.pin.z)
     } : null;
   }
-  update(dt, windTime = 0) {
+  update(dt2, windTime = 0) {
     if (this.status === "rest" || this.status === "holed") return null;
-    if (this.windClock === null) this.windClock = windTime - dt;
-    this.accumulator += Math.min(Math.max(0, dt), 0.1);
+    if (this.windClock === null) this.windClock = windTime - dt2;
+    this.accumulator += Math.min(Math.max(0, dt2), 0.1);
     let event = null;
     while (this.accumulator + 1e-12 >= STEP) {
       this.accumulator = Math.max(0, this.accumulator - STEP);
@@ -434,13 +907,13 @@ var BallPhysics = class {
     }
     return event;
   }
-  dropIntoCup(dt) {
+  dropIntoCup(dt2) {
     const p = this.p, v = this.v, c = this.course, level = c.height(c.pin.x, c.pin.z), floor = level - CUP_DEPTH + BALL_RADIUS;
-    this.cupTime += dt;
-    v.y -= 9.81 * dt;
-    p.x += v.x * dt;
-    p.z += v.z * dt;
-    p.y += v.y * dt;
+    this.cupTime += dt2;
+    v.y -= 9.81 * dt2;
+    p.x += v.x * dt2;
+    p.z += v.z * dt2;
+    p.y += v.y * dt2;
     const x = p.x - c.pin.x, z = p.z - c.pin.z, d = Math.hypot(x, z);
     if (d > CUP_CLEARANCE) {
       const nx = x / d, nz = z / d, dot = v.x * nx + v.z * nz;
@@ -464,28 +937,28 @@ var BallPhysics = class {
     }
     return null;
   }
-  step(dt, time) {
-    if (this.status === "cupping") return this.dropIntoCup(dt);
+  step(dt2, time) {
+    if (this.status === "cupping") return this.dropIntoCup(dt2);
     const p = this.p, v = this.v, c = this.course, before = { ...p };
-    this.age += dt;
+    this.age += dt2;
     const rolling = this.status === "rolling";
     if (!rolling) {
       const a = airAcceleration(v, c.windAt(time), this.spin, this.sideSpin);
-      v.x += a.x * dt;
-      v.y += a.y * dt;
-      v.z += a.z * dt;
-      this.spin *= Math.exp(-0.025 * dt);
+      v.x += a.x * dt2;
+      v.y += a.y * dt2;
+      v.z += a.z * dt2;
+      this.spin *= Math.exp(-0.025 * dt2);
     } else {
       const s = c.slope(p.x, p.z), mat = surfacePhysics(c.surface(p.x, p.z)), den = 1 + s.x * s.x + s.z * s.z;
       const gx = -9.81 * s.x / den, gz = -9.81 * s.z / den, slopeForce = Math.hypot(gx, gz), speed = Math.hypot(v.x, v.z);
       if (speed < 0.018 && slopeForce < mat.grip) {
         v.x = v.z = 0;
-        this.restTime += dt;
+        this.restTime += dt2;
       } else {
         this.restTime = 0;
-        v.x += gx * dt;
-        v.z += gz * dt;
-        const moving = Math.hypot(v.x, v.z), deceleration = mat.rolling + moving * 0.012 + ((mat.speedDrag || 0) + (this.shot?.club < 8 ? mat.landingDrag || 0 : 0)) * moving * moving, f = Math.max(0, 1 - deceleration * dt / (moving || 1));
+        v.x += gx * dt2;
+        v.z += gz * dt2;
+        const moving = Math.hypot(v.x, v.z), deceleration = mat.rolling + moving * 0.012 + ((mat.speedDrag || 0) + (this.shot?.club < 8 ? mat.landingDrag || 0 : 0)) * moving * moving, f = Math.max(0, 1 - deceleration * dt2 / (moving || 1));
         v.x *= f;
         v.z *= f;
       }
@@ -495,9 +968,9 @@ var BallPhysics = class {
         return { type: "rest" };
       }
     }
-    p.x += v.x * dt;
-    p.z += v.z * dt;
-    p.y += v.y * dt;
+    p.x += v.x * dt2;
+    p.z += v.z * dt2;
+    p.y += v.y * dt2;
     if (rolling) p.y = contactHeight(c, p.x, p.z);
     const water = c.waterAt?.(p.x, p.z);
     if (water && p.y - BALL_RADIUS <= water.level || c.surface(p.x, p.z) === "water" && p.y - BALL_RADIUS <= c.height(p.x, p.z) + 5e-3) {
@@ -562,7 +1035,7 @@ var BallPhysics = class {
       }
       if (normal < 0) {
         const tx = v.x - normal * n.x, ty = v.y - normal * n.y, tz = v.z - normal * n.z;
-        const spinBrake = clamp(this.spin / 1e4, 0, 0.6), retain = Math.max(0.05, 1 - mat.contactFriction - spinBrake * impact / 24);
+        const spinBrake = clamp2(this.spin / 1e4, 0, 0.6), retain = Math.max(0.05, 1 - mat.contactFriction - spinBrake * impact / 24);
         v.x = tx * retain - normal * mat.restitution * n.x;
         v.y = ty * retain - normal * mat.restitution * n.y;
         v.z = tz * retain - normal * mat.restitution * n.z;
@@ -575,7 +1048,7 @@ var BallPhysics = class {
       }
     }
     for (const tree of c.trees) {
-      const x = p.x - tree.x, z = p.z - tree.z, d = Math.hypot(x, z), radius = (0.4 - 0.15 * clamp((p.y - c.height(tree.x, tree.z)) / (3.5 * tree.scale), 0, 1)) * tree.scale + BALL_RADIUS;
+      const x = p.x - tree.x, z = p.z - tree.z, d = Math.hypot(x, z), radius = (0.4 - 0.15 * clamp2((p.y - c.height(tree.x, tree.z)) / (3.5 * tree.scale), 0, 1)) * tree.scale + BALL_RADIUS;
       if (d < radius && p.y < c.height(tree.x, tree.z) + 3.5 * tree.scale) {
         const nx = x / (d || 1), nz = z / (d || 1), dot = v.x * nx + v.z * nz;
         if (dot < 0) {
@@ -630,47 +1103,13 @@ function reward(id, streak) {
   return p ? Math.round(1e3 * p.mult * (1 + Math.min(50, Math.max(0, streak - 1)) * 0.04)) : 0;
 }
 
-// games/shared/services/point-estimate.js
-var pointPolicy = Object.freeze({
-  activityWindow: 30,
-  qualityWindow: 60,
-  golfShotLimit: 20,
-  base: 8,
-  bonus: 7,
-  dailyCap: 3600
-});
-var bounded = (value) => Math.max(0, Math.min(1, value));
-var timeUnit = 1e6;
-var qualityScale = 1e4;
-var unitsPerPoint = BigInt(60 * timeUnit * qualityScale);
-var PointEstimate = class {
-  constructor(saved) {
-    this.eligibleUs = saved?.eligibleUs ?? 0;
-    this.units = BigInt(saved?.units ?? "0");
-  }
-  snapshot() {
-    return { eligibleUs: this.eligibleUs, units: this.units.toString() };
-  }
-  add(eligibleUs, quality) {
-    this.eligibleUs += eligibleUs;
-    const rate = pointPolicy.base * qualityScale + pointPolicy.bonus * Math.round(bounded(quality) * qualityScale);
-    this.units += BigInt(eligibleUs) * BigInt(rate);
-  }
-  result() {
-    return {
-      eligibleSeconds: this.eligibleUs / timeUnit,
-      estimatedPoints: Math.min(pointPolicy.dailyCap, Number(this.units / unitsPerPoint))
-    };
-  }
-};
-
 // games/shared/services/golf-point-trial.js
 var GOLF_POINT_TRIAL = "golf-prediction-trial-v1";
 function golfHoleQuality({ won, par, strokes, prediction, streak }) {
   const relativeScore = bounded((par + 1 - strokes) / 3);
   if (!won) return 0.3 * relativeScore;
-  const multiplier2 = PREDICTIONS.find((choice) => choice.id === prediction)?.mult ?? 0;
-  const predictionDifficulty = bounded(Math.log2(1 + multiplier2) / Math.log2(21));
+  const multiplier3 = PREDICTIONS.find((choice) => choice.id === prediction)?.mult ?? 0;
+  const predictionDifficulty = bounded(Math.log2(1 + multiplier3) / Math.log2(21));
   const streakProgress = bounded((streak - 1) / 5);
   return 0.4 + 0.3 * relativeScore + 0.15 * predictionDifficulty + 0.15 * streakProgress;
 }
@@ -965,32 +1404,32 @@ var ROAD_RULES = Object.freeze({
     }
   })
 });
-function cruiseControls(state, vehicle, dt, input, settings) {
+function cruiseControls(state, vehicle, dt2, input, settings) {
   vehicle.assist = settings.assist ? 1 : 0;
   vehicle.autoSpeed = settings.autoSpeed;
   if (vehicle.autoSpeed) {
-    state.speedAdj = Math.max(-16, Math.min(16, state.speedAdj + input.throttle * 9 * dt));
+    state.speedAdj = Math.max(-16, Math.min(16, state.speedAdj + input.throttle * 9 * dt2));
     vehicle.targetSpeed = Math.max(6, Math.min(42, settings.speed + state.speedAdj));
   }
 }
 function cutupControls(state, vehicle, input) {
   vehicle.assist = 0;
   vehicle.autoSpeed = true;
-  const base = 34 + Math.min(1, state.t / 150) * 22;
+  const base2 = 34 + Math.min(1, state.t / 150) * 22;
   vehicle.targetSpeed = Math.max(27, Math.min(
     72,
-    base + (input.throttle > 0 ? 13 : input.throttle < 0 ? -9 : 0)
+    base2 + (input.throttle > 0 ? 13 : input.throttle < 0 ? -9 : 0)
   ));
 }
-var multiplier = (combo) => Math.min(6, 1 + combo * 0.5);
+var multiplier2 = (combo) => Math.min(6, 1 + combo * 0.5);
 var trafficDensity = (setting, time) => TRAFFIC_DENSITY[setting] * (0.85 + 0.4 * Math.min(1, time / 150));
-function advanceCutupScore(state, dt, speed) {
-  state.t += dt;
+function advanceCutupScore(state, dt2, speed) {
+  state.t += dt2;
   if (state.comboT > 0) {
-    state.comboT -= dt;
+    state.comboT -= dt2;
     if (state.comboT <= 0) state.combo = 0;
   }
-  state.score += dt * (6 + speed * 0.5) * (1 + Math.min(state.t, 300) / 600) * multiplier(state.combo);
+  state.score += dt2 * (6 + speed * 0.5) * (1 + Math.min(state.t, 300) / 600) * multiplier2(state.combo);
 }
 function awardPass(state, gap) {
   const near = gap < 0.75;
@@ -999,7 +1438,7 @@ function awardPass(state, gap) {
   state.passes++;
   state.maxCombo = Math.max(state.maxCombo, state.combo);
   state.comboT = COMBO_WINDOW;
-  const points = Math.round((near ? 200 : 80) * multiplier(state.combo));
+  const points = Math.round((near ? 200 : 80) * multiplier2(state.combo));
   state.score += points;
   return {
     type: near ? "near-miss" : "close-pass",
@@ -1030,8 +1469,8 @@ function inspectTraffic(vehicle, cars, player, onPass, onCrash) {
 }
 
 // games/shared/engine/VehicleController.js?v=driving-replay-1
-var clamp2 = (v, a, b) => Math.max(a, Math.min(b, v));
-var damp = (k, dt) => 1 - Math.exp(-k * dt);
+var clamp3 = (v, a, b) => Math.max(a, Math.min(b, v));
+var damp = (k, dt2) => 1 - Math.exp(-k * dt2);
 var SNAPSHOT_FIELDS = [
   "s",
   "d",
@@ -1130,25 +1569,25 @@ var VehicleController = class {
     this.crashLat = dir * 3.5;
   }
   /** input: { steer, throttle }. opts: { autoSpeed, targetSpeed, assist(0..1), limit, roadHalf, grassDrag } */
-  update(dt, input) {
+  update(dt2, input) {
     const c = this.cfg, road = this.road;
     const prevSpeed = this.speed;
     if (this.crashed) {
-      this.speed *= Math.exp(-2.6 * dt);
-      this.d += this.crashLat * dt;
-      this.crashLat *= Math.exp(-1.5 * dt);
-      this.yaw += this.crashSpin * dt;
-      this.crashSpin *= Math.exp(-1.2 * dt);
-      this.roll += this.crashRollV * dt;
-      this.crashRollV *= Math.exp(-1.5 * dt);
-      this.s += this.speed * dt;
+      this.speed *= Math.exp(-2.6 * dt2);
+      this.d += this.crashLat * dt2;
+      this.crashLat *= Math.exp(-1.5 * dt2);
+      this.yaw += this.crashSpin * dt2;
+      this.crashSpin *= Math.exp(-1.2 * dt2);
+      this.roll += this.crashRollV * dt2;
+      this.crashRollV *= Math.exp(-1.5 * dt2);
+      this.s += this.speed * dt2;
       this._place();
       return;
     }
-    this.steer += (clamp2(input.steer, -1, 1) - this.steer) * damp(c.steerResponse, dt);
+    this.steer += (clamp3(input.steer, -1, 1) - this.steer) * damp(c.steerResponse, dt2);
     const v = this.speed;
     const maxYaw = c.maxYaw / (1 + Math.pow(v / c.speedRef, 2) * c.speedFalloff);
-    const lowSpeed = clamp2(v / 6, 0, 1);
+    const lowSpeed = clamp3(v / 6, 0, 1);
     let latTarget = this.steer * v * Math.tan(maxYaw) * lowSpeed;
     const k = this.road.at(this.s, this.sample).k;
     const assist = this.assist;
@@ -1156,17 +1595,17 @@ var VehicleController = class {
     if (assist > 0) {
       const n = c.lanes, cen = (Math.round(this.d / c.laneWidth + (n - 1) / 2) - (n - 1) / 2) * c.laneWidth;
       const free = 1 - Math.min(1, Math.abs(this.steer) * 3);
-      latTarget += -(this.d - clamp2(cen, -c.laneWidth * (n - 1) / 2, c.laneWidth * (n - 1) / 2)) * 0.8 * assist * free;
+      latTarget += -(this.d - clamp3(cen, -c.laneWidth * (n - 1) / 2, c.laneWidth * (n - 1) / 2)) * 0.8 * assist * free;
     }
-    this.lat += (latTarget - this.lat) * damp(c.lateralResponse, dt);
-    this.d += this.lat * dt;
+    this.lat += (latTarget - this.lat) * damp(c.lateralResponse, dt2);
+    this.d += this.lat * dt2;
     const limit = c.limit, half = c.roadHalf;
     this.scraping = false;
     if (Math.abs(this.d) > limit) {
-      this.d = clamp2(this.d, -limit, limit);
+      this.d = clamp3(this.d, -limit, limit);
       if (c.wallScrape) {
         this.scraping = true;
-        this.speed *= Math.exp(-0.9 * dt);
+        this.speed *= Math.exp(-0.9 * dt2);
       }
       this.lat *= 0.2;
     }
@@ -1174,29 +1613,29 @@ var VehicleController = class {
     const max = c.maxSpeed;
     if (this.autoSpeed) {
       const err = this.targetSpeed - this.speed;
-      this.speed += clamp2(err * 0.9, -c.brake, c.accel) * dt;
+      this.speed += clamp3(err * 0.9, -c.brake, c.accel) * dt2;
     } else {
       const t = input.throttle;
-      if (t > 0) this.speed += c.accel * t * (1 - this.speed / max) * dt;
-      else if (t < 0) this.speed += c.brake * t * dt;
-      else this.speed -= (0.6 + this.speed * 0.02) * dt;
-      this.speed -= this.slope * 9.8 * 0.25 * dt;
+      if (t > 0) this.speed += c.accel * t * (1 - this.speed / max) * dt2;
+      else if (t < 0) this.speed += c.brake * t * dt2;
+      else this.speed -= (0.6 + this.speed * 0.02) * dt2;
+      this.speed -= this.slope * 9.8 * 0.25 * dt2;
     }
-    if (this.offRoad && c.grassDrag) this.speed -= this.speed * c.grassDrag * dt;
-    this.speed = clamp2(this.speed, 0, max);
-    this.accelNow += ((this.speed - prevSpeed) / Math.max(dt, 1e-4) - this.accelNow) * damp(6, dt);
-    this.s += this.speed * dt;
-    const rollTarget = -this.steer * c.roll * clamp2(v / c.speedRef, 0, 1.2) - this.lat * 4e-3;
-    this.rollV += (70 * (rollTarget - this.roll) - 9 * this.rollV) * dt;
-    this.roll += this.rollV * dt;
+    if (this.offRoad && c.grassDrag) this.speed -= this.speed * c.grassDrag * dt2;
+    this.speed = clamp3(this.speed, 0, max);
+    this.accelNow += ((this.speed - prevSpeed) / Math.max(dt2, 1e-4) - this.accelNow) * damp(6, dt2);
+    this.s += this.speed * dt2;
+    const rollTarget = -this.steer * c.roll * clamp3(v / c.speedRef, 0, 1.2) - this.lat * 4e-3;
+    this.rollV += (70 * (rollTarget - this.roll) - 9 * this.rollV) * dt2;
+    this.roll += this.rollV * dt2;
     const pitchTarget = -this.accelNow * 6e-3;
-    this.pitchV += (60 * (pitchTarget - this.pitch) - 8 * this.pitchV) * dt;
-    this.pitch += this.pitchV * dt;
+    this.pitchV += (60 * (pitchTarget - this.pitch) - 8 * this.pitchV) * dt2;
+    this.pitch += this.pitchV * dt2;
     const smp = road.at(this.s, this.sample);
-    const dSlope = (smp.slope - this.prevSlope) / Math.max(dt, 1e-4);
+    const dSlope = (smp.slope - this.prevSlope) / Math.max(dt2, 1e-4);
     this.prevSlope = smp.slope;
-    const heaveTarget = clamp2(-dSlope * this.speed * 0.02, -0.12, 0.12);
-    this.heave += (heaveTarget - this.heave) * damp(7, dt);
+    const heaveTarget = clamp3(-dSlope * this.speed * 0.02, -0.12, 0.12);
+    this.heave += (heaveTarget - this.heave) * damp(7, dt2);
     this.yaw = smp.h - Math.atan2(this.lat, Math.max(this.speed, 5));
     this._place();
   }
@@ -1391,8 +1830,8 @@ var TrafficSimulation = class {
   _place() {
   }
   // Rendering hook; never consumes gameplay randomness.
-  update(dt, playerS, playerSpeed, density, viewDist) {
-    this.spawnDist += playerSpeed * dt;
+  update(dt2, playerS, playerSpeed, density, viewDist) {
+    this.spawnDist += playerSpeed * dt2;
     if (this.spawnDist >= this.nextGap) {
       const ok = this.spawnAt(playerS + viewDist * 0.9 + this.rng() * 30, playerS);
       this.spawnDist = ok ? 0 : this.nextGap * 0.6;
@@ -1412,10 +1851,10 @@ var TrafficSimulation = class {
         const gap = best - (c.L + ahead.L) / 2;
         if (gap < 14 + c.speed * 0.8) target = Math.min(target, ahead.speed * (gap < 8 ? 0.85 : 1));
       }
-      c.speed += Math.max(-5 * dt, Math.min(3 * dt, target - c.speed));
-      c.s += c.speed * dt;
+      c.speed += Math.max(-5 * dt2, Math.min(3 * dt2, target - c.speed));
+      c.s += c.speed * dt2;
     }
-    this.wallT += dt;
+    this.wallT += dt2;
     if (this.wallT > 0.3) {
       this.wallT = 0;
       for (const a of act) {
@@ -1535,9 +1974,9 @@ var DrivingSimulation = class _DrivingSimulation {
     }
     this.road.retain(0, this.settings.view);
   }
-  step(dt, input, settings = null) {
+  step(dt2, input, settings = null) {
     if (this.ended) throw new Error("Driving run already ended");
-    if (!Number.isFinite(dt) || dt < 0 || dt > 0.05 || !input || !Number.isFinite(input.steer) || Math.abs(input.steer) > 1 || !Number.isFinite(input.throttle) || Math.abs(input.throttle) > 1) {
+    if (!Number.isFinite(dt2) || dt2 < 0 || dt2 > 0.05 || !input || !Number.isFinite(input.steer) || Math.abs(input.steer) > 1 || !Number.isFinite(input.throttle) || Math.abs(input.throttle) > 1) {
       throw new Error("Invalid driving frame");
     }
     if (settings) {
@@ -1546,21 +1985,21 @@ var DrivingSimulation = class _DrivingSimulation {
       this.settings = next;
     }
     this.events = [];
-    if (this.game === "cruise") cruiseControls(this, this.vehicle, dt, input, this.settings);
+    if (this.game === "cruise") cruiseControls(this, this.vehicle, dt2, input, this.settings);
     else cutupControls(this, this.vehicle, input);
-    this.vehicle.update(dt, input);
+    this.vehicle.update(dt2, input);
     if (this.game === "cruise") {
-      this.runTime += dt;
+      this.runTime += dt2;
       this.pickups.advance(this.vehicle, true, this.settings.view);
     } else {
       this.traffic.update(
-        dt,
+        dt2,
         this.vehicle.s,
         this.vehicle.speed,
         trafficDensity(this.settings.density, this.t),
         this.settings.view
       );
-      advanceCutupScore(this, dt, this.vehicle.speed);
+      advanceCutupScore(this, dt2, this.vehicle.speed);
       inspectTraffic(this.vehicle, this.traffic.cars, CAR_TYPES.player, (gap) => {
         const event = awardPass(this, gap);
         if (!event) return;
@@ -1592,7 +2031,7 @@ var DrivingSimulation = class _DrivingSimulation {
       close_passes: this.closePasses,
       near_misses: this.nearMisses,
       combo: this.maxCombo,
-      max_multiplier: multiplier(this.maxCombo)
+      max_multiplier: multiplier2(this.maxCombo)
     };
   }
   snapshot() {
@@ -1630,7 +2069,7 @@ var DrivingSimulation = class _DrivingSimulation {
 var DRIVING_POINT_TRIAL = "driving-activity-trial-v1";
 function drivingMotion(simulation) {
   const { s, d, speed } = simulation.vehicle;
-  return { distance: s, lateral: d, speed, multiplier: multiplier(simulation.combo) };
+  return { distance: s, lateral: d, speed, multiplier: multiplier2(simulation.combo) };
 }
 var DrivingEligibility = class {
   constructor(game, estimate, saved) {
@@ -1680,17 +2119,17 @@ var DrivingEligibility = class {
     if (!moving) return;
     if (steerChangedTrajectory || speedInputChanged) this.lastActivityUs = this.elapsedUs;
     if (this.lastActivityUs === null || this.elapsedUs - this.lastActivityUs >= pointPolicy.activityWindow * timeUnit) return;
-    const end = this.estimate.eligibleUs + window.timeUs;
+    const end2 = this.estimate.eligibleUs + window.timeUs;
     const last = this.history.at(-1);
-    if (last && Math.ceil(last.end / timeUnit) === Math.ceil(end / timeUnit)) {
-      last.end = end;
+    if (last && Math.ceil(last.end / timeUnit) === Math.ceil(end2 / timeUnit)) {
+      last.end = end2;
       last.pickups += window.pickups;
       last.passes += window.passes;
       last.multiplier = Math.max(last.multiplier, window.multiplier);
     } else {
-      this.history.push({ end, pickups: window.pickups, passes: window.passes, multiplier: window.multiplier });
+      this.history.push({ end: end2, pickups: window.pickups, passes: window.passes, multiplier: window.multiplier });
     }
-    while (this.history[0].end <= end - pointPolicy.qualityWindow * timeUnit) this.history.shift();
+    while (this.history[0].end <= end2 - pointPolicy.qualityWindow * timeUnit) this.history.shift();
     const quality = this.game === "cruise" ? bounded(this.history.reduce((sum, item) => sum + item.pickups, 0) / 12) : 0.8 * bounded(this.history.reduce((sum, item) => sum + item.passes, 0) / 12) + 0.2 * bounded((Math.max(...this.history.map((item) => item.multiplier)) - 1) / 5);
     this.estimate.add(window.timeUs, quality);
   }
@@ -1717,12 +2156,12 @@ function saveDrivingPointTrial(activity) {
   };
 }
 function observeDrivingFrame(activity, simulation, frame) {
-  const [dt, steer, throttle, settings] = frame;
+  const [dt2, steer, throttle, settings] = frame;
   const input = { steer, throttle };
-  if (!activity) return simulation.step(dt, input, settings);
+  if (!activity) return simulation.step(dt2, input, settings);
   const clock = simulation.game === "cruise" ? "runTime" : "t";
   const before = drivingMotion(simulation), elapsedUs = Math.round(simulation[clock] * timeUnit);
-  const events = simulation.step(dt, input, settings);
+  const events = simulation.step(dt2, input, settings);
   activity.observe(Math.round(simulation[clock] * timeUnit) - elapsedUs, input, before, drivingMotion(simulation), events);
   return events;
 }
@@ -1763,24 +2202,24 @@ function validateDriving(session, request, context) {
   const events = [];
   for (const frame of frames) events.push(...observeDrivingFrame(activity, simulation, frame));
   if (request.operation === "finish" && !simulation.ended) simulation.finish();
-  const totals = simulation.metrics();
+  const totals2 = simulation.metrics();
   const metrics = {
-    distance: Math.max(0, totals.distance - before.distance),
-    seconds: Math.max(0, totals.seconds - before.seconds)
+    distance: Math.max(0, totals2.distance - before.distance),
+    seconds: Math.max(0, totals2.seconds - before.seconds)
   };
   for (const key of session.game_id === "cruise" ? ["parts", "pistons", "rotors"] : ["passes", "close_passes", "near_misses"]) {
-    metrics[key] = totals[key] - before[key];
+    metrics[key] = totals2[key] - before[key];
   }
-  if (session.game_id === "cruise") metrics.game_points = totals.score - before.score;
+  if (session.game_id === "cruise") metrics.game_points = totals2.score - before.score;
   if (simulation.ended) Object.assign(metrics, {
     runs: 1,
-    score: totals.score,
-    longest_distance: totals.distance,
+    score: totals2.score,
+    longest_distance: totals2.distance,
     ...session.game_id === "cutup" ? {
-      combo: totals.combo,
-      max_multiplier: totals.max_multiplier,
-      longest_seconds: totals.seconds,
-      most_passes: totals.passes
+      combo: totals2.combo,
+      max_multiplier: totals2.max_multiplier,
+      longest_seconds: totals2.seconds,
+      most_passes: totals2.passes
     } : {}
   });
   const state = simulation.snapshot();
@@ -1792,7 +2231,7 @@ function validateDriving(session, request, context) {
   return {
     state,
     metrics,
-    totals,
+    totals: totals2,
     events,
     finished: simulation.ended,
     finishReason: simulation.finishReason,
@@ -1805,6 +2244,13 @@ function validateDriving(session, request, context) {
 
 // games/shared/services/game-validators.js
 var GAME_VALIDATORS = Object.freeze({
+  frostline: Object.freeze({
+    version: FROSTLINE_VERSION,
+    enabled: false,
+    databaseGated: true,
+    verification: "deterministic-input-replay",
+    validate: validateFrostline
+  }),
   ripagolf: Object.freeze({
     version: GOLF_VERSION,
     enabled: true,
@@ -1834,9 +2280,11 @@ function validateGameplay(session, request, context = {}) {
 export {
   DRIVING_VERSION,
   DrivingSimulation,
+  FROSTLINE_VERSION,
   GAME_VALIDATORS,
   GOLF_VERSION,
   drivingSettings,
   initialDrivingPointTrial,
+  initialFrostline,
   validateGameplay
 };
