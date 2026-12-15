@@ -174,11 +174,15 @@ Arcade.register({
     about: [
       'Time Trial — Pass between all five gate posts before time runs out. Spare seconds carry forward. Carve a direct line or land a clean trick for a burst of speed. The fastest complete run wins.',
       'Trick Attack — Pick the orange kickers for big air, the blue jumps for linked tricks or fresh snow for a fast line. Land within seven seconds of the last trick to build a multiplier. Vary your moves, ride switch and release grabs before touchdown. Crashes break the chain. Only banked scores at the finish count for ranking.',
-      'Both events use the same Northstar course. Ties share a rank. Trick scores are separate from Arcade Points. Frostline records verified stats and leaderboard results. Arcade Point rewards are currently off for this game.',
+      'Both events use the same Northstar course. Ties share a rank.',
+      'Earn Arcade Points for verified play. In Time Trial, carve back and forth as you clear gates. In Trick Attack, vary your spins and flips and land cleanly off ramps or in combinations. Your trick score is separate from your Arcade Points.',
     ],
     controls:
       'Touch or mouse — Drag and hold to carve, return to center to straighten or flick sideways and release to switch feet. Hold Speed to tuck. Tap Jump or hold and release at the lip. In the air, press that same button again to Grab. Swipe sideways for a 180, up for a frontflip, down for a backflip or diagonally for both. Repeat for extra rotations. Keyboard — A/D or ←/→ steer, Q switches stance, Shift tucks and Space jumps or grabs. Tap WASD or arrows in the air to rotate. Escape or Pause opens the menu.',
     updates: [{
+      title: 'Arcade Point rewards',
+      items: ['Update — Eligible runs in Time Trial and Trick Attack now earn Arcade Points.'],
+    }, {
       title: 'Northstar Mountain',
       date: '2026-12-14',
       items: [
