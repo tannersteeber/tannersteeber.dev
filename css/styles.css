@@ -760,9 +760,9 @@ a,
 
 #skills {
   display: grid;
-  grid-template-columns: minmax(200px,1fr) 2.4fr;
-  gap: 2rem;
-  align-items: start;
+  grid-template-columns: minmax(0,1fr);
+  gap: 1.25rem;
+  width: calc(100% - 4rem);
   max-width: calc(var(--max) - 4rem);
   margin-top: 1.25rem;
   padding: 2.25rem;
@@ -776,7 +776,7 @@ a,
 }
 #skills .skills-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill,minmax(130px,1fr));
+  grid-template-columns: repeat(4,minmax(0,1fr));
   margin: 0;
 }
 
@@ -809,24 +809,29 @@ html {
   display: flex;
   flex-direction: column;
 }
-.project-card > p:not(.meta):not(.repo-link) {
-  flex: 1 0 auto;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  min-height: 4.8em;
+.project-grid .project-card {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.project-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-bottom: .8rem;
+}
+.project-badges .project-private {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 .project-card .meta {
   align-self: flex-start;
-}
-.project-card .card-details {
-  margin-top: auto;
-}
-/* Cards without a repo button reserve the same space so all cards share one default height */
-.project-card:not(:has(.repo-link)) .card-details {
-  margin-top: calc(1.1rem + 2.9rem);
+  max-width: 100%;
+  font-size: .8rem;
+  font-weight: 600;
+  letter-spacing: .01em;
+  text-transform: none;
+  border-radius: var(--radius-sm);
 }
 .project-grid > .project-card[hidden],
 .project-grid > [hidden],
@@ -896,7 +901,6 @@ html {
 }
 .status-badge {
   display: inline-block;
-  margin-bottom: .8rem;
   padding: .25rem .7rem;
   border-radius: 999px;
   background: var(--hover-bg-strong);
@@ -968,7 +972,34 @@ html {
   color: var(--muted);
 }
 .project-card .repo-link {
-  margin: 1.1rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: .25rem 0 .6rem;
+}
+.projects-page .repo-link .btn {
+  min-height: 44px;
+  padding: .65rem 1rem;
+  font-size: .75rem;
+  gap: .4rem;
+  letter-spacing: .055em;
+  text-align: center;
+}
+.repo-link .btn-secondary {
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+.repo-link .btn-secondary:hover {
+  background: var(--hover-bg);
+  border-color: var(--accent);
+}
+@container (max-width: 27rem) {
+  .repo-link .btn-primary {
+    flex-basis: 100%;
+  }
+  .repo-link .btn-secondary {
+    flex: 1;
+  }
 }
 .meta {
   display: inline-block;
@@ -1008,6 +1039,7 @@ details > summary::-webkit-details-marker {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: .6rem;
   padding: .4rem 0;
   font-weight: 700;
 }
@@ -1015,6 +1047,12 @@ details > summary::-webkit-details-marker {
 .recent-update > summary::after,
 .update-history > summary::after {
   content: '+';
+  flex: none;
+  width: 1em;
+  text-align: center;
+  letter-spacing: normal;
+  line-height: 1;
+  margin-right: .4rem;
   font-size: 1.2rem;
   font-weight: 400;
   color: var(--accent);
@@ -1296,12 +1334,32 @@ details > summary::-webkit-details-marker {
   padding-top: 0;
 }
 
-/* Skills */
-.about-skills-panel .skills-list {
+/* About Me skills */
+.skill-group {
   display: grid;
-  grid-template-columns: repeat(auto-fill,minmax(130px,1fr));
-  gap: .6rem;
+  grid-template-columns: 16rem minmax(0,1fr);
+  align-items: center;
+  gap: 1rem;
+  padding-block: 1rem;
+}
+.skill-group + .skill-group {
+  border-top: 1px solid var(--border);
+}
+.skill-group:last-child {
+  padding-bottom: 0;
+}
+.skill-group h3 {
   margin: 0;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.skill-group .skills-list {
+  margin: 0;
+}
+.skill-group li {
+  min-height: 36px;
+  padding: .4rem .85rem;
+  font-size: .85rem;
 }
 
 /* ---------- 9. Footer & back-to-top ---------- */
@@ -1569,7 +1627,7 @@ details > summary::-webkit-details-marker {
     border-radius: 22px;
   }
   .filter-tabs {
-    grid-template-columns: repeat(4,1fr);
+    grid-template-columns: auto 1fr 1.2fr 1.2fr;
   }
   .filter-types {
     grid-template-columns: repeat(3,1fr);
@@ -1592,12 +1650,17 @@ details > summary::-webkit-details-marker {
   .about-panel {
     padding: 1.5rem;
   }
+  .skill-group {
+    grid-template-columns: minmax(0,1fr);
+    gap: .65rem;
+  }
   #skills {
-    grid-template-columns: 1fr;
     gap: 1rem;
-    margin-left: 1rem;
-    margin-right: 1rem;
+    width: calc(100% - 2rem);
     padding: 1.5rem;
+  }
+  #skills .skills-list {
+    grid-template-columns: repeat(3,minmax(0,1fr));
   }
 }
 
@@ -1658,6 +1721,10 @@ details > summary::-webkit-details-marker {
   }
 }
 @media (max-width:380px) {
+  .filter-tabs {
+    grid-template-columns: repeat(2,1fr);
+    border-radius: var(--radius-sm);
+  }
   .mobile-nav-toggle.bottom ~ .site-footer .footer-links {
     grid-template-columns: repeat(2,minmax(0,1fr));
   }
@@ -1701,12 +1768,15 @@ details > summary::-webkit-details-marker {
     height: 44px;
   }
   #skills {
-    margin-left: 0;
-    margin-right: 0;
+    padding: 1.2rem;
     border-radius: 24px;
   }
   #skills .skills-list {
-    grid-template-columns: repeat(2,1fr);
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .skills-list li {
+    padding-inline: .55rem;
+    font-size: .82rem;
   }
   .project-card {
     padding: 1.2rem;
@@ -2625,12 +2695,7 @@ details > summary::-webkit-details-marker {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
-.arcade-card > p:not(.meta):not(.repo-link) {
-  display: block;
-  -webkit-line-clamp: unset;
-  line-clamp: unset;
-  overflow: visible;
-  min-height: 0;
+.arcade-card > p {
   flex: 1 0 auto;
 }
 .arcade-release {

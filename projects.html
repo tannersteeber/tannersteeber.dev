@@ -7,7 +7,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Projects — Tanner Steeber</title>
-    <link rel="stylesheet" href="css/styles.css?v=0.9.12">
+    <link rel="stylesheet" href="css/styles.css?v=0.9.12-projects">
     <link rel="icon" href="assets/brand-group.png" type="image/png">
     <script src="js/main.js?v=0.9.12"></script>
   </head>
@@ -29,17 +29,10 @@
       </div>
     </header>
 
-    <!-- Projects main: list/grid of project cards
-         - Each project card represents a project object (title, description, meta)
-         - Add real project entries by replacing placeholder articles
-    -->
     <main class="container projects-page">
       <h1>Projects</h1>
-      <p
-        class="lead">A selection of public and in-progress projects. Expand a section to view project cards; expand a card to see updates and images.</p>
+      <p class="lead">Explore my software, games and coursework, from prototypes to releases.</p>
 
-      <!-- Filters: status tabs + type switch. To add a project, copy a card into #project-grid and set data-status / data-type.
-           data-status: deployed | progress | course     data-type: software | games -->
       <div class="project-filters">
         <div class="filter-tabs" role="tablist" aria-label="Project status">
           <button class="filter-tab active" role="tab" aria-selected="true"
@@ -63,19 +56,21 @@
         <!-- tannersteeber.dev (deployed) -->
         <article id="project-tannersteeber-dev" class="project-card project" data-status="deployed"
           data-type="software">
-          <span class="status-badge">Deployed</span>
+          <div class="project-badges"><span class="status-badge">Deployed</span></div>
           <h3>tannersteeber.dev</h3>
-          <p>Portfolio with projects, an arcade, résumé and contact details.</p>
-          <p class="meta">Tech: HTML, CSS, JavaScript</p>
-          <p
-            class="repo-link"><a class="btn btn-primary" href="https://github.com/tannersteeber/tannersteeber.dev" target="_blank" rel="noopener">View repository on GitHub</a></p>
+          <p>My personal portfolio with software projects, an interactive Arcade, customizable themes and my résumé.</p>
+          <p class="meta">Tech: HTML, CSS, JavaScript, Three.js, Supabase, PostgreSQL</p>
+          <p class="repo-link">
+            <a class="btn btn-primary" href="https://github.com/tannersteeber/tannersteeber.dev"
+              target="_blank" rel="noopener" aria-label="View tannersteeber.dev on GitHub">View on GitHub</a>
+          </p>
 
           <details class="card-details">
             <summary>Details &amp; Updates</summary>
             <div class="card-body">
               <div class="card-updates">
                 <details class="recent-update" open>
-                  <summary><strong>Recent update</strong> — v0.9.12 - Seasonal Update</summary>
+                  <summary><span><strong>Recent update</strong> — v0.9.12 - Seasonal Update</span></summary>
                   <div class="update-body">
                     <ul>
                       <li><strong>v0.9.12 - Seasonal Update</strong>
@@ -242,109 +237,111 @@
           </details>
         </article>
 
-        <article id="project-on-the-line" class="project-card project" data-status="progress"
+        <article id="project-solarview" class="project-card project" data-status="deployed" data-type="software">
+          <div class="project-badges"><span class="status-badge">Deployed</span></div>
+          <h3>SolarView</h3>
+          <p>Explore the solar system in 2D. Follow orbits, compare planets and see their estimated positions in real time.</p>
+          <p class="meta">Tech: HTML, CSS, JavaScript, Tauri, Rust</p>
+          <p class="repo-link">
+            <a class="btn btn-primary" href="https://tannersteeber.github.io/SolarView/"
+              target="_blank" rel="noopener">Launch SolarView</a>
+            <a class="btn btn-secondary" href="https://github.com/tannersteeber/SolarView"
+              target="_blank" rel="noopener" aria-label="GitHub repository for SolarView">GitHub</a>
+            <a class="btn btn-secondary" href="https://github.com/tannersteeber/SolarView/releases/tag/v1.0"
+              target="_blank" rel="noopener" aria-label="Download SolarView v1.0">Download</a>
+          </p>
+          <details class="card-details">
+            <summary>Details &amp; Updates</summary>
+            <div class="card-updates">
+              <h4>Recent update — v1.0 · <time datetime="2026-12-08">December 8, 2026</time></h4>
+              <ul>
+                <li>Feature - Pan, zoom and change the speed of the orbital simulation.</li>
+                <li>Feature - Live mode estimates planet positions using NASA JPL models.</li>
+                <li>Feature - Explore planet profiles and compare two planets at the same scale.</li>
+                <li>Feature - Run SolarView offline on Windows, macOS and Linux.</li>
+              </ul>
+            </div>
+          </details>
+        </article>
+
+        <article id="project-on-the-line" class="project-card project" data-status="progress" data-type="software">
+          <div class="project-badges">
+            <span class="status-badge">In Progress</span>
+            <span class="status-badge project-private">Private</span>
+          </div>
+          <h3>On the Line</h3>
+          <p>A social app concept built around personal progression.</p>
+          <p class="meta">Tech: HTML, CSS, JavaScript</p>
+          <details class="card-details">
+            <summary>Details &amp; Updates</summary>
+            <div class="card-updates">
+              <h4>Recent update</h4>
+              <ul>
+                <li>Update - Designing the initial API and database schema.</li>
+                <li>Update - Prototyping the interface components.</li>
+              </ul>
+            </div>
+          </details>
+        </article>
+
+        <article id="project-battlefield-6-ui-concept" class="project-card project" data-status="progress"
           data-type="software">
-            <span class="status-badge">In Progress</span>            <h3>On-the-Line</h3>
-            <p>Progression-focused social app concept (private).</p>
-            <p class="meta">Tech: HTML, CSS, JavaScript</p>
-            <details class="card-details">
-              <summary>Details &amp; Updates</summary>
-              <div class="card-body">
-                <div class="card-updates">
-                  <details class="recent-update" open>
-                    <summary><strong>Recent update</strong></summary>
-                    <div class="update-body">
-                      <ul>
-                        <li>Designing initial API and database schema.</li>
-                        <li>Prototype UI components in progress.</li>
-                      </ul>
-                    </div>
-                  </details>
-                  <details class="update-history">
-                    <summary><strong>Update history</strong></summary>
-                    <div class="update-body"><ul><li>No previous updates</li></ul></div>
-                  </details>
-                </div>
-                <div class="card-gallery">
-                  <h4>Screenshots</h4>
-                  <div class="thumbs"><div class="thumb empty">No images yet</div></div>
-                </div>
-              </div>
-            </details>
-          </article>
+          <div class="project-badges">
+            <span class="status-badge">In Progress</span>
+            <span class="status-badge project-private">Private</span>
+          </div>
+          <h3>Battlefield 6 UI Concept</h3>
+          <p>My take on a redesigned interface for Battlefield 6.</p>
+          <p class="meta">Tech: HTML, CSS, JavaScript</p>
+          <details class="card-details">
+            <summary>Details &amp; Updates</summary>
+            <div class="card-updates">
+              <h4>Recent update</h4>
+              <ul>
+                <li>Update - Completed UI mockups and the first prototype components.</li>
+              </ul>
+            </div>
+          </details>
+        </article>
 
-        <article id="project-battlefield-6-ui-concept" class="project-card project"
-          data-status="progress" data-type="software">
-            <span class="status-badge">In Progress</span>            <h3>Battlefield-6-UI-Concept</h3>
-            <p>An upgraded UI concept for Battlefield 6 (private).</p>
-            <p class="meta">Tech: HTML, CSS, JavaScript</p>
-            <details class="card-details">
-              <summary>Details &amp; Updates</summary>
-              <div class="card-body">
-                <div class="card-updates">
-                  <details class="recent-update" open>
-                    <summary><strong>Recent update</strong></summary>
-                    <div class="update-body"><ul><li>UI mockups and early prototype elements completed.</li></ul></div>
-                  </details>
-                  <details class="update-history">
-                    <summary><strong>Update history</strong></summary>
-                    <div class="update-body"><ul><li>No previous updates</li></ul></div>
-                  </details>
-                </div>
-                <div class="card-gallery"><h4>Screenshots</h4><div class="thumbs"><div class="thumb empty">No images yet</div></div></div>
-              </div>
-            </details>
-          </article>
+        <article id="project-bonzai" class="project-card project" data-status="progress" data-type="games">
+          <div class="project-badges">
+            <span class="status-badge">In Progress</span>
+            <span class="status-badge project-private">Private</span>
+          </div>
+          <h3>Bonzai</h3>
+          <p>An open-world driving game prototype built in Unreal Engine.</p>
+          <p class="meta">Tech: Unreal Engine, C++</p>
+          <details class="card-details">
+            <summary>Details &amp; Updates</summary>
+            <div class="card-updates">
+              <h4>Recent update</h4>
+              <ul>
+                <li>Update - Prototyped vehicle physics and driving mechanics.</li>
+              </ul>
+            </div>
+          </details>
+        </article>
 
-        <article id="project-bonzai" class="project-card project" data-status="progress"
-          data-type="games">
-            <span class="status-badge">In Progress</span>            <h3>Bonzai</h3>
-            <p>Open world car game prototype (private).</p>
-            <p class="meta">Tech: Unreal Engine, C++</p>
-            <details class="card-details">
-              <summary>Details &amp; Updates</summary>
-              <div class="card-body">
-                <div class="card-updates">
-                  <details class="recent-update" open>
-                    <summary><strong>Recent update</strong></summary>
-                    <div class="update-body"><ul><li>Physics and driving mechanics prototyped.</li></ul></div>
-                  </details>
-                  <details class="update-history">
-                    <summary><strong>Update history</strong></summary>
-                    <div class="update-body"><ul><li>No previous updates</li></ul></div>
-                  </details>
-                </div>
-                <div class="card-gallery"><h4>Screenshots</h4><div class="thumbs"><div class="thumb empty">No images yet</div></div></div>
-              </div>
-            </details>
-          </article>
-
-        <article id="project-ball-knowledge" class="project-card project" data-status="course"
-          data-type="software">
-            <span class="status-badge">Coursework</span>            <h3>Ball-Knowledge</h3>
-            <p>Course project: sports prediction web app prototype where users vote on upcoming games and compete on leaderboards. Built to explore authentication, state management, and scoring logic.</p>
-            <p class="meta">Tech: HTML, CSS, JavaScript</p>
-            <p class="repo-link"><a class="btn btn-primary" href="https://github.com/tannersteeber/Ball-Knowledge" target="_blank" rel="noopener">View repository on GitHub</a></p>
-            <details class="card-details">
-              <summary>Details &amp; Updates</summary>
-              <div class="card-body">
-                <div class="card-updates">
-                  <details class="recent-update" open>
-                    <summary><strong>Recent update</strong></summary>
-                    <div class="update-body"><ul><li>Implemented voting UI and initial scoring prototype for class demo.</li></ul></div>
-                  </details>
-                  <details class="update-history">
-                    <summary><strong>Update history</strong></summary>
-                    <div class="update-body"><ul><li>No previous updates</li></ul></div>
-                  </details>
-                </div>
-                <div class="card-gallery">
-                  <h4>Screenshots</h4>
-                  <div class="thumbs"><div class="thumb empty">No images yet</div></div>
-                </div>
-              </div>
-            </details>
-          </article>
+        <article id="project-ball-knowledge" class="project-card project" data-status="course" data-type="software">
+          <div class="project-badges"><span class="status-badge">Coursework</span></div>
+          <h3>Ball Knowledge</h3>
+          <p>A proposed sports prediction platform where players earn points for correct picks and compete on leaderboards.</p>
+          <p class="meta">Tech: To be determined</p>
+          <p class="repo-link">
+            <a class="btn btn-primary" href="https://github.com/tannersteeber/Ball-Knowledge"
+              target="_blank" rel="noopener" aria-label="View Ball Knowledge on GitHub">View on GitHub</a>
+          </p>
+          <details class="card-details">
+            <summary>Details &amp; Updates</summary>
+            <div class="card-updates">
+              <h4>Recent update</h4>
+              <ul>
+                <li>Update - Set up the repository and outlined plans for the client, server and shared code.</li>
+              </ul>
+            </div>
+          </details>
+        </article>
 
         <p class="project-empty" hidden>No projects in this category yet.</p>
       </div>
